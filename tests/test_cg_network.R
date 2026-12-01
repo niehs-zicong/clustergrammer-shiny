@@ -90,14 +90,17 @@ check("cat_colors: user colour, alpha stripped, NA grey",
       cc[["G: p"]] == "#112233" && cc[["G: NA"]] == "#eeeeee" && !is.null(cc[["G: q"]]))
 
 # ---- 3. DNT data ------------------------------------------------------------
-pf <- readRDS("data/pf_data.rds")
+# Full data is not in git; if it is missing, sections 3-6 run on the light data
+has_full <- file.exists("data/pf_data.rds")
+pf <- readRDS(if (has_full) "data/pf_data.rds" else "data/pf_data_light.rds")
+if (!has_full) cat("note data/pf_data.rds missing - using light data\n")
 b <- pf$batch$df$id
 cmp <- dnt_compounds_in_stage(pf, b)
 ep <- dnt_endpoints_in_stage(pf, b)
 
 r <- dnt_cg_payload(pf, cmp, ep, b)
-check("DNT full CurveP BMC builds", inherits(r$payload, "cg_payload") &&
-        r$info$n_row > 250 && r$info$n_col > 150)
+check("DNT CurveP BMC builds (all data)", inherits(r$payload, "cg_payload") &&
+        (!has_full || (r$info$n_row > 250 && r$info$n_col > 150)))
 check("DNT payload is valid JSON", jsonlite::validate(unclass(r$payload)))
 
 r <- dnt_cg_payload(pf, cmp, ep, b, model = "hill", metric = "selectivity_ratio",
@@ -116,13 +119,15 @@ ref_ep <- pf$endpoint$df$id[pf$endpoint$df$is_ref]
 r <- dnt_cg_payload(pf, cmp, ref_ep[1], b, metric = "selectivity_ratio")
 check("DNT SR with only reference endpoints -> message", !is.null(r$message))
 
-# Compound tested in several batches gets one row per batch
-dup <- pf$curvep |> distinct(compound, batch) |> count(compound) |>
-  filter(n > 1) |> pull(compound)
-r <- dnt_cg_payload(pf, dup[1:3], ep, b)
-check("DNT multi-batch compounds -> one row per batch",
-      r$info$n_row > 3 &&
-        any(grepl("\\((Pilot|Phase \\d)\\)$", sapply(r$net$row_nodes, `[[`, "name"))))
+# Compound tested in several batches gets one row per batch (full data only)
+if (has_full) {
+  dup <- pf$curvep |> distinct(compound, batch) |> count(compound) |>
+    filter(n > 1) |> pull(compound)
+  r <- dnt_cg_payload(pf, dup[1:3], ep, b)
+  check("DNT multi-batch compounds -> one row per batch",
+        r$info$n_row > 3 &&
+          any(grepl("\\((Pilot|Phase \\d)\\)$", sapply(r$net$row_nodes, `[[`, "name"))))
+}
 
 # ---- 4. shared matrix --------------------------------------------------------
 d <- dnt_matrix(pf, cmp, ep, b)
@@ -182,6 +187,32 @@ if (requireNamespace("heatmaply", quietly = TRUE)) {
 if (requireNamespace("InteractiveComplexHeatmap", quietly = TRUE)) {
   check("examples: ICH random matrix", inherits(ex_ich_heatmap()$ht, "HeatmapList"))
 }
+
+# ---- 8. light (Pilot) data ------------------------------------------------------
+pl <- readRDS("data/pf_data_light.rds")
+check("light: 40 compounds x 40 endpoints",
+      nrow(pl$compound$df) == 40 && nrow(pl$endpoint$df) == 40)
+check("light: Pilot batch only",
+      identical(pl$batch$df$name, "Pilot") &&
+        all(c(pl$curvep$batch, pl$hill$batch) == pl$batch$df$id))
+check("light: has reference endpoints for SR", sum(pl$endpoint$df$is_ref) >= 1)
+dl <- dnt_matrix(pl, pl$compound$df$id, pl$endpoint$df$id, pl$batch$df$id,
+                 drop_empty = TRUE)
+check("light: dnt_matrix builds", is.null(dl$message) && nrow(dl$logv) > 30)
+check("light: Clustergrammer payload",
+      inherits(dnt_cg_payload(pl, d = dl)$payload, "cg_payload"))
+if (requireNamespace("heatmaply", quietly = TRUE)) {
+  check("light: heatmaply", inherits(suppressWarnings(
+    dnt_heatmaply(dl, dnt_color_palettes(pf))), "plotly"))
+}
+if (requireNamespace("InteractiveComplexHeatmap", quietly = TRUE)) {
+  rl <- dnt_ich_heatmap(pl, unique(dl$cinfo$id), dl$einfo$id, pl$batch$df$id,
+                        color_palettes = dnt_color_palettes(pf))
+  check("light: ICH", inherits(rl$ht, "HeatmapList"))
+}
+dsr <- dnt_matrix(pl, pl$compound$df$id, pl$endpoint$df$id, pl$batch$df$id,
+                  "hill", "selectivity_ratio", "group", drop_empty = TRUE)
+check("light: Hill SR Key Process", is.null(dsr$message))
 
 cat("\n", if (n_fail == 0) "ALL TESTS PASSED" else paste(n_fail, "FAILED"), "\n")
 quit(status = if (n_fail == 0) 0 else 1)

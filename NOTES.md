@@ -9,9 +9,21 @@ each library's example data and with DNT-DIVER data, all in one app:
 Rscript -e 'shiny::runApp(launch.browser=TRUE, port=8888)'     # app.R
 ```
 
-`app.R` tabs: **A. Clustergrammer**, **B. heatmaply**,
-**C. InteractiveComplexHeatmap** (each with *DNT data* and *Example data*
-sub-tabs) and **About**. The sidebar drives all three *DNT data* sub-tabs.
+`app.R` tabs, in order: **Light · Clustergrammer**, **Light · heatmaply**,
+**Light · ComplexHeatmap** (fixed light Pilot subset, own Model / Metric /
+Grouping controls, sidebar ignored; the app opens on the first one), then
+**Full · Clustergrammer**, **Full · heatmaply**, **Full · ComplexHeatmap**
+(each with *DNT data* and *Example data* sub-tabs; the sidebar drives the three
+*DNT data* sub-tabs) and **About**. "ComplexHeatmap" in tab labels =
+InteractiveComplexHeatmap. Internal tab values: AL/BL/CL (light), A/B/C (full).
+
+Light data: `data/pf_data_light.rds`, built by `data-raw/make_light_data.R`
+from `data/pf_data.rds`: Pilot batch only, 40 compounds (up to 2 per compound
+group, then most active) x 40 endpoints (most active endpoint of each Pilot
+dataset, then most active others, plus up to 6 cytotoxicity reference endpoints
+so Selectivity Ratio works). Same structure as pf_data, so all code is
+unchanged. `data/pf_data.rds` is git-ignored (internal Phase 1/2 data); without
+it `app.R`, `apps/*` and the tests fall back to the light data.
 Heavy tabs are built only when opened (C) or rendered lazily by Shiny (A, B).
 
 Single-library apps used during development are in `apps/`
@@ -22,12 +34,13 @@ Packages: heatmaply, ComplexHeatmap and InteractiveComplexHeatmap are in the
 project library `rlib/` (loaded by `R/setup.R`); the global R library is not
 touched. Clustergrammer needs no extra packages.
 
-Tests: `Rscript --vanilla tests/test_cg_network.R` (42 checks).
+Tests: `Rscript --vanilla tests/test_cg_network.R` (50 checks).
 
 ## Layout
 
 ```
-app.R                 the app (tabs A / B / C / About)
+app.R                 the app (3 Light · tabs, 3 Full · tabs, About)
+data-raw/             make_light_data.R -> data/pf_data_light.rds
 apps/                 single-library apps (development)
 R/setup.R             adds ./rlib to .libPaths()
 R/load_all.R          sources everything for the DNT apps

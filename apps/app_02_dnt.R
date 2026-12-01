@@ -23,7 +23,7 @@ source("R/dnt_data.R")
 
 cg_register("cgshiny")
 
-pf_data <- readRDS("data/pf_data.rds")
+pf_data <- readRDS(if (file.exists("data/pf_data.rds")) "data/pf_data.rds" else "data/pf_data_light.rds")
 colors <- dnt_colors(pf_data)
 
 compound_groups <- sort(unique(na.omit(pf_data$compound$df$group)))

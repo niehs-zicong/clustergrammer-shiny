@@ -1,4 +1,12 @@
+# Project R library (machine-specific; rebuild with: Rscript install_packages.R)
 rlib/
+
+# Full DNT-DIVER data (includes internal Phase 1/2 results) - keep local.
+# Copy it with: cp ../dnt-diver/data/pf_data.rds data/
+# The light Pilot subset data/pf_data_light.rds IS committed.
+data/pf_data.rds
+
+# IDE / R session files
 .idea/
 .Rproj.user/
 .Rhistory

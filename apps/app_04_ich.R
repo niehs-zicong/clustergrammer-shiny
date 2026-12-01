@@ -11,7 +11,7 @@ if (!file.exists("R/setup.R") && file.exists("../R/setup.R")) setwd("..")
 source("R/load_all.R")
 stopifnot(has_ich)
 
-pf_data <- readRDS("data/pf_data.rds")
+pf_data <- readRDS(if (file.exists("data/pf_data.rds")) "data/pf_data.rds" else "data/pf_data_light.rds")
 colors <- dnt_colors(pf_data)
 palettes <- dnt_color_palettes(pf_data)
 
