@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<!--
+  cgshiny host page. Loaded inside an <iframe> by cgOutput() so that
+  Clustergrammer's old dependencies (D3 v3, jQuery 1.11, Bootstrap 3) never
+  touch the parent Shiny app (jQuery 3 / Bootstrap 5).
+
+  Protocol (window.postMessage, same origin only):
+    parent -> iframe : {type: "cgshiny-render", payload: {network, options, tooltip}}
+    iframe -> parent : {type: "cgshiny-ready"}
+                       {type: "cgshiny-event", event: "tile_click" | "dendro_click"
+                                                    | "row_click" | "col_click"
+                                                    | "matrix_update", data: {...}}
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Clustergrammer</title>
+  <link rel="stylesheet" href="clustergrammer/css/font-awesome.min.css">
+  <link rel="stylesheet" href="clustergrammer/css/bootstrap.css">
+  <link rel="stylesheet" href="clustergrammer/css/custom.css">
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+    .cg-root { width: 100%; height: 100%; }
+    .cg-msg { font-family: sans-serif; color: #666; padding: 1rem; }
+    .cgshiny-tip { font-size: 12px; line-height: 1.35; }
+    .cgshiny-tip b { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div id="cg-holder" style="width:100%;height:100%;">
+    <div class="cg-msg">Waiting for data ...</div>
+  </div>
+
+  <script src="clustergrammer/js/d3.js"></script>
+  <script src="clustergrammer/js/jquery-1.11.2.min.js"></script>
+  <script src="clustergrammer/js/underscore-min.js"></script>
+  <script src="clustergrammer/js/bootstrap.min.js"></script>
+  <script src="clustergrammer/clustergrammer.js"></script>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var cgm = null;
+    var counter = 0;
+    var origin = window.location.origin;
+
+    function send(event, data) {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          {type: 'cgshiny-event', event: event, data: data}, origin);
+      }
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+      });
+    }
+
+    function fmt(v, digits) {
+      if (v === null || v === undefined || (typeof v === 'number' && !isFinite(v))) return 'NA';
+      if (typeof v !== 'number') return esc(v);
+      var a = Math.abs(v);
+      if (a !== 0 && (a < 0.001 || a >= 1e5)) return v.toExponential(2);
+      return String(+v.toFixed(digits === undefined ? 3 : digits));
+    }
+
+    // Tooltip builder from the optional payload.tooltip object:
+    // {rows: [...], cols: [...], values: {label: [[...]]}, status: [[int]],
+    //  status_levels: [...], row_info: {label: [...]}, col_info: {label: [...]}}
+    function make_tooltip_fun(tt) {
+      if (!tt) return null;
+      var rix = {}, cix = {};
+      tt.rows.forEach(function (n, i) { rix[n] = i; });
+      tt.cols.forEach(function (n, j) { cix[n] = j; });
+      return function (d) {
+        var i = rix[d.row_name], j = cix[d.col_name];
+        var h = '<div class="cgshiny-tip"><div><b>' + esc(d.row_name) +
+                '</b></div><div>' + esc(d.col_name) + '</div>';
+        if (i === undefined || j === undefined) {
+          return h + '<div>value: ' + fmt(d.value) + '</div></div>';
+        }
+        if (tt.row_info) Object.keys(tt.row_info).forEach(function (k) {
+          h += '<div>' + esc(k) + ': ' + esc(tt.row_info[k][i]) + '</div>';
+        });
+        if (tt.col_info) Object.keys(tt.col_info).forEach(function (k) {
+          h += '<div>' + esc(k) + ': ' + esc(tt.col_info[k][j]) + '</div>';
+        });
+        if (tt.status) {
+          h += '<div>status: <b>' + esc(tt.status_levels[tt.status[i][j] - 1]) + '</b></div>';
+        }
+        if (tt.values) Object.keys(tt.values).forEach(function (k) {
+          h += '<div>' + esc(k) + ': ' + fmt(tt.values[k][i][j]) + '</div>';
+        });
+        return h + '</div>';
+      };
+    }
+
+    function clear() {
+      // Clustergrammer appends tooltips / modals to <body>, remove them too
+      d3.selectAll('.d3-tip').remove();
+      $('.modal').remove();
+      $('.modal-backdrop').remove();
+      $('#cg-holder').empty();
+      cgm = null;
+    }
+
+    function render(payload) {
+      clear();
+      counter += 1;
+      var root_id = 'cg-root-' + counter;
+      $('#cg-holder').append('<div id="' + root_id + '" class="cg-root"></div>');
+
+      var net = payload.network;
+      if (typeof net === 'string') net = JSON.parse(net);
+
+      var args = $.extend({}, payload.options || {});
+      // Clustergrammer accepts 'rank_var' as an initial order but only builds
+      // 'rankvar' orders -> apply variance ordering through the API after init.
+      var post_reorder = {};
+      ['row', 'col'].forEach(function (rc) {
+        var k = rc + '_order';
+        if (args[k] === 'rankvar' || args[k] === 'rank_var' || args[k] === 'var') {
+          post_reorder[rc] = 'var';
+          args[k] = 'clust';
+        }
+      });
+      args.root = '#' + root_id;
+      args.network_data = net;
+
+      var tipfun = make_tooltip_fun(payload.tooltip);
+      if (!tipfun) {
+        // default tooltip (the stock one breaks on value_orig === 'NaN')
+        tipfun = function (d) {
+          var v = (d.value_orig === 'NaN') ? 'NA' : fmt(d.value);
+          return '<div class="cgshiny-tip"><div><b>' + esc(d.row_name) + '</b></div><div>' +
+                 esc(d.col_name) + '</div><div>value: ' + v + '</div></div>';
+        };
+      }
+      if (tipfun) args.cgshiny_tooltip = tipfun;   // see patch in clustergrammer.js
+
+      args.click_tile = function (t) { send('tile_click', t); };
+      args.dendro_click_callback = function (el) {
+        var d = el.__data__ || {};
+        send('dendro_click', {inst_rc: d.inst_rc, names: d.all_names || []});
+      };
+      args.row_tip_callback = function (root_tip, d) { send('row_hover', {name: d.name}); };
+      args.col_tip_callback = function (d) { send('col_hover', {name: d.name}); };
+      // Clustergrammer calls this *before* applying the update, so wait.
+      args.matrix_update_callback = function () {
+        setTimeout(function () {
+          try {
+            var nd = cgm.params.network_data;
+            send('matrix_update', {
+              rows: nd.row_nodes.map(function (n) { return n.name; }),
+              cols: nd.col_nodes.map(function (n) { return n.name; })
+            });
+          } catch (e) { /* ignore */ }
+        }, 1200);
+      };
+
+      try {
+        cgm = Clustergrammer(args);
+        Object.keys(post_reorder).forEach(function (rc) {
+          // cgm.reorder('row', ..) reorders the rows (all_reorder swaps internally)
+          cgm.reorder(rc, post_reorder[rc]);
+        });
+        send('rendered', {n_row: net.row_nodes.length, n_col: net.col_nodes.length});
+      } catch (e) {
+        $('#cg-holder').html('<div class="cg-msg">Clustergrammer error: ' + esc(e.message) + '</div>');
+        send('error', {message: String(e && e.message)});
+        if (window.console) console.error(e);
+      }
+    }
+
+    window.addEventListener('message', function (ev) {
+      if (ev.origin !== origin) return;
+      var m = ev.data || {};
+      if (m.type === 'cgshiny-render') render(m.payload);
+      if (m.type === 'cgshiny-clear') {
+        clear();
+        $('#cg-holder').html('<div class="cg-msg">' + esc(m.message || '') + '</div>');
+      }
+    });
+
+    var resize_timer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resize_timer);
+      resize_timer = setTimeout(function () {
+        if (cgm && cgm.resize_viz) cgm.resize_viz();
+      }, 150);
+    });
+
+    // Expose for debugging / headless tests
+    window.cgshiny = { render: render, get cgm() { return cgm; } };
+
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({type: 'cgshiny-ready'}, origin);
+    }
+  })();
+  </script>
+</body>
+</html>

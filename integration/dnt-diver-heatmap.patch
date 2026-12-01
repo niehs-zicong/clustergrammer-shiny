@@ -1,0 +1,61 @@
+--- dnt-diver/R/global.R	2026-11-30 11:27:42
++++ dnt-diver/R/global.R	2026-11-30 17:43:10
+@@ -27,6 +27,13 @@
+ source("R/get_color_init.R")
+ source("R/shared.R")
+ 
++# Interactive clustered heatmap (Clustergrammer)
++source("R/cg/cg_network.R")
++source("R/cg/cg_widget.R")
++source("R/cg/cg_module.R")
++source("R/cg/dnt_data.R")
++cg_register("cgshiny")
++
+ # Load modules
+ source("R/modules/accessibility.R")
+ source("R/modules/color.R")
+--- dnt-diver/R/modules/heatmap.R	2026-11-30 11:27:42
++++ dnt-diver/R/modules/heatmap.R	2026-11-30 17:43:10
+@@ -270,6 +270,19 @@
+           "Plot Options",
+           div(
+             style = "margin-top: 1rem;",
++            div(
++              h6("Heatmap type"),
++              div(
++                class = "indent",
++                awesomeRadio(
++                  inputId = ns("heatmap_type"),
++                  label = NULL,
++                  choices = c("Static" = "static",
++                              "Interactive (Clustergrammer)" = "interactive"),
++                  selected = "static"
++                )
++              )
++            ),
+             div(
+               h6("Compounds"),
+               div(
+@@ -652,6 +665,22 @@
+         }
+       }
+ 
++      if (input$heatmap_type == "interactive") {
++        cg <- dnt_cg_payload(
++          pf_data, compound, endpoint, batch, model, metric,
++          endpoint_grouping,
++          colors = dnt_colors(pf_data, from = color_palettes),
++          dist_type = "euclidean", impute = "median",
++          endpoint_shorten = input$endpoint_shorten,
++          endpoint_prefix  = input$endpoint_prefix
++        )
++        output$cg <- renderCg(if (!is.null(cg$message)) cg$message else cg$payload)
++        output$plotUI <- renderUI(
++          cgOutput(NS(id, "cg"), height = "calc(100vh - 120px)")
++        )
++        return()
++      }
++
+       shinybusy::show_modal_spinner(text = "Creating Figure")
+ 
+       res <- reactive(

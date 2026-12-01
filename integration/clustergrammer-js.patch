@@ -1,0 +1,11 @@
+305a306,310
+> 	        // cgshiny patch: optional compact mat_orig (null -> 'NaN' = grey tile)
+> 	        if (_.has(config.network_data, 'mat_orig')) {
+> 	          var tmp_orig = config.network_data.mat_orig[i][j];
+> 	          inst_link.value_orig = (tmp_orig === null || tmp_orig === undefined) ? 'NaN' : tmp_orig;
+> 	        }
+14589a14595,14598
+> 	      // cgshiny patch: optional user-defined tile tooltip
+> 	      if (typeof params.cgshiny_tooltip === 'function') {
+> 	        return params.cgshiny_tooltip(d);
+> 	      }
