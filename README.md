@@ -5,6 +5,17 @@ One Shiny app to try **three libraries (3 cases)** for making the DNT-DIVER
 
 The original `dnt-diver` repo is not modified.
 
+## Open issues
+
+| # | Title | By |
+|---|---|---|
+| [#1](https://github.com/niehs-zicong/clustergrammer-shiny/issues/1) | Clustergrammer options | @SkylarMarvel |
+| [#2](https://github.com/niehs-zicong/clustergrammer-shiny/issues/2) | InteractiveComplexHeatmap options | @SkylarMarvel |
+| [#3](https://github.com/niehs-zicong/clustergrammer-shiny/issues/3) | Tracking: open issues #1 and #2 | @niehs-zicong |
+
+GitHub may hide #1/#2 from the issue list for now (a GitHub Support request is
+open); use the direct links above or the pinned issues on the Issues page.
+
 ## Quick start
 
 ```sh
