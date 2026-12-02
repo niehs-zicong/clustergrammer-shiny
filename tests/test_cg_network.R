@@ -214,5 +214,27 @@ dsr <- dnt_matrix(pl, pl$compound$df$id, pl$endpoint$df$id, pl$batch$df$id,
                   "hill", "selectivity_ratio", "group", drop_empty = TRUE)
 check("light: Hill SR Key Process", is.null(dsr$message))
 
+# ---- 9. display options (issues #1, #2) ----------------------------------------
+pr <- dnt_cg_payload(pl, d = dl)
+o0 <- jsonlite::fromJSON(pr$payload)$options
+check("CG default: fit to window + animations on",
+      o0$tile_size == 0 && isTRUE(o0$animate))
+o1 <- jsonlite::fromJSON(pr$make_payload(tile_size = 14, animate = FALSE))$options
+check("CG make_payload: tile_size 14, animate FALSE",
+      o1$tile_size == 14 && identical(o1$animate, FALSE))
+check("CG make_payload keeps the network",
+      identical(jsonlite::fromJSON(pr$make_payload(10))$network,
+                jsonlite::fromJSON(pr$payload)$network))
+if (requireNamespace("InteractiveComplexHeatmap", quietly = TRUE)) {
+  sz <- lapply(c(3, 5, 6), function(t)
+    dnt_ich_heatmap(pl, unique(dl$cinfo$id), dl$einfo$id, pl$batch$df$id,
+                    color_palettes = dnt_color_palettes(pf), tile_mm = t)$size)
+  check("ICH tile_mm: 3 < 5 < 6 mm gives growing image",
+        sz[[1]][1] < sz[[2]][1] && sz[[2]][1] < sz[[3]][1] &&
+          sz[[1]][2] < sz[[2]][2] && sz[[2]][2] < sz[[3]][2])
+  check("ICH tile_mm 5 = DNT-DIVER default size",
+        identical(sz[[2]], rl$size))
+}
+
 cat("\n", if (n_fail == 0) "ALL TESTS PASSED" else paste(n_fail, "FAILED"), "\n")
 quit(status = if (n_fail == 0) 0 else 1)

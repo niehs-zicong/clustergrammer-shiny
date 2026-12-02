@@ -55,6 +55,38 @@ light_controls <- function(id) {
   )
 }
 
+# Display options (issue #1): Clustergrammer tile size + animations.
+# Changing them only re-draws; it does not re-cluster.
+cg_display_controls <- function(id, tile = "14", animate = TRUE) {
+  div(
+    class = "d-flex flex-wrap gap-4 align-items-end mb-1",
+    radioButtons(paste0(id, "_tile"), "Tile size",
+                 c("Fit to window" = "0", "10 px" = "10",
+                   "14 px (~5 mm, as DNT-DIVER)" = "14", "20 px" = "20"),
+                 selected = tile, inline = TRUE),
+    checkboxInput(paste0(id, "_animate"), "Animations", animate)
+  )
+}
+
+# Display options for InteractiveComplexHeatmap (issues #1 and #2)
+ich_display_controls <- function(id) {
+  div(
+    class = "d-flex flex-wrap gap-4 align-items-end mb-1",
+    radioButtons(paste0(id, "_tile"), "Tile size",
+                 c("3 mm" = "3", "4 mm" = "4", "5 mm (DNT-DIVER)" = "5", "6 mm" = "6"),
+                 selected = "5", inline = TRUE),
+    radioButtons(paste0(id, "_trigger"), "Show cell info on",
+                 c("Click" = "click", "Hover" = "hover", "Double-click" = "dblclick"),
+                 inline = TRUE),
+    radioButtons(paste0(id, "_float"), "Cell info as",
+                 c("Box above heatmap" = "panel", "Popover at cursor" = "float"),
+                 inline = TRUE),
+    radioButtons(paste0(id, "_layout"), "Sub-heatmap (brush) panel",
+                 c("Right" = "right", "Below" = "below", "Off" = "off"),
+                 inline = TRUE)
+  )
+}
+
 light_note <- p(
   class = "small text-muted mb-1",
   sprintf(paste("Light data: Pilot stage, %d compounds x %d endpoints (fixed",
@@ -75,8 +107,10 @@ tab_A <- nav_panel(
       full_missing_note, legend_note,
       p(class = "small text-muted mb-1",
         "Darker red = lower BMC (more potent). Scroll to zoom, double-click to",
-        "reset. Clustergrammer sidebar: reorder, dendrogram slider, search, crop."),
-      cgHeatmapUI("A_dnt", height = "calc(100vh - 260px)"),
+        "reset. Clustergrammer sidebar: reorder, dendrogram slider, search, crop.",
+        "Fixed tile size: scroll inside the frame for large selections."),
+      cg_display_controls("A", tile = "14", animate = FALSE),
+      cgHeatmapUI("A_dnt", height = "calc(100vh - 300px)"),
       verbatimTextOutput("A_dnt_sel", placeholder = TRUE)
     ),
     nav_panel(
@@ -138,6 +172,7 @@ tab_C <- nav_panel(
       p(class = "small text-muted mb-1",
         "Same heatmap as DNT-DIVER today. Click a cell for details; drag (brush)",
         "an area for a zoomed sub-heatmap + table. Large selections: scroll."),
+      ich_display_controls("C"),
       htmlOutput("C_dnt_cell"),
       div(style = "overflow: auto;", uiOutput("C_dnt_ui"))
     ),
@@ -153,8 +188,8 @@ tab_C <- nav_panel(
 
 tab_A_light <- nav_panel(
   "Light · Clustergrammer", value = "AL",
-  light_note, light_controls("AL"), legend_note,
-  cgHeatmapUI("AL_cg", height = "calc(100vh - 300px)"),
+  light_note, light_controls("AL"), cg_display_controls("AL"), legend_note,
+  cgHeatmapUI("AL_cg", height = "calc(100vh - 340px)"),
   verbatimTextOutput("AL_sel", placeholder = TRUE)
 )
 
@@ -169,7 +204,7 @@ tab_B_light <- nav_panel(
 tab_C_light <- nav_panel(
   "Light · ComplexHeatmap", value = "CL",
   if (!has_ich) missing_pkg("InteractiveComplexHeatmap") else tagList(
-    light_note, light_controls("CL"), legend_note,
+    light_note, light_controls("CL"), ich_display_controls("CL"), legend_note,
     htmlOutput("CL_cell"),
     div(style = "overflow: auto;", uiOutput("CL_ui"))
   )
@@ -213,6 +248,12 @@ tab_about <- nav_panel(
         tags$tr(tags$td("Zoom"), tags$td("scroll"), tags$td("drag box"),
                 tags$td("brush -> sub-heatmap + table")),
         tags$tr(tags$td("Search"), tags$td("yes"), tags$td("no"), tags$td("yes")),
+        tags$tr(tags$td("Cell info"), tags$td("hover tooltip"), tags$td("hover tooltip"),
+                tags$td("click / hover / double-click; box or popover")),
+        tags$tr(tags$td("Tile size"), tags$td("fit or fixed px (scroll)"),
+                tags$td("fit"), tags$td("fixed mm (scroll)")),
+        tags$tr(tags$td("Animations"), tags$td("on / off switch"), tags$td("none"),
+                tags$td("none")),
         tags$tr(tags$td("All data (308 x 188)"), tags$td("fast"),
                 tags$td("heavy in browser"), tags$td("very large image"))
       )
@@ -267,13 +308,20 @@ server <- function(input, output, session) {
   })
 
   # ============================ A. Clustergrammer =============================
-  A_dnt_payload <- reactive({
+  # clustering (slow) and display options (fast) are separate reactives
+  A_dnt_net <- reactive({
     x <- d(); s <- sel()
     if (!is.null(x$message)) return(x$message)
     dnt_cg_payload(pf_data, metric = s$metric, model = s$model,
                    endpoint_grouping = s$endpoint_grouping, colors = colors,
                    dist_type = s$dist_type, linkage = s$linkage,
-                   impute = s$impute, d = x)$payload
+                   impute = s$impute, d = x)
+  })
+  A_dnt_payload <- reactive({
+    r <- A_dnt_net()
+    if (is.character(r)) return(r)
+    r$make_payload(tile_size = as.numeric(input$A_tile %||% "14"),
+                   animate = isTRUE(input$A_animate))
   })
   A_dnt <- cgHeatmapServer("A_dnt", A_dnt_payload)
 
@@ -313,31 +361,93 @@ server <- function(input, output, session) {
   show_ich <- NULL
   if (has_ich) {
     ich_n <- 0
-    show_ich <- function(ht, output_id, cell_output, cell_fun, size = NULL) {
+    ich_last <- list()   # output_id -> last heatmap_id (to remove old popovers)
+    # opts (issue #2):
+    #   trigger: "click" / "hover" / "dblclick"  (what shows the cell info)
+    #   float:   "panel" = info box above the heatmap
+    #            "float" = popover next to the cursor
+    #   layout:  "right" / "below" = brush sub-heatmap panel position,
+    #            "off" = no brush / sub-heatmap
+    show_ich <- function(ht, output_id, cell_output, cell_fun, size = NULL,
+                         opts = list()) {
       ich_n <<- ich_n + 1
+      hid <- paste0("ich", ich_n)
+      trigger <- opts$trigger %||% "click"
+      float   <- identical(opts$float, "float")
+      layout  <- opts$layout %||% "right"
+
+      # floating outputs are moved to <body>; remove the previous one
+      old <- ich_last[[output_id]]
+      if (!is.null(old)) {
+        removeUI(paste0("#", old, "_output_wrapper"), immediate = TRUE)
+      }
+      ich_last[[output_id]] <<- hid
+
+      cell_html <- function(df) {
+        if (is.null(df)) return(NULL)
+        div(class = "small", style = "max-width: 420px;",
+            cell_fun(df$row_index, df$column_index))
+      }
+      pop_id <- paste0(hid, "_dnt_info")
+      output[[cell_output]] <- renderUI(NULL)
+
       InteractiveComplexHeatmapWidget(
         input, output, session, ht,
-        heatmap_id = paste0("ich", ich_n), output_id = output_id,
+        heatmap_id = hid, output_id = output_id,
         width1 = if (is.null(size)) 500 else size[1],
         height1 = if (is.null(size)) 550 else size[2],
-        width2 = 500, height2 = 450, layout = "1-(2|3)", close_button = FALSE,
+        width2 = 500, height2 = 450,
+        layout = switch(layout, right = "1-(2|3)", below = "1|(2-3)", off = "1-3"),
+        action = trigger,
+        response = if (layout == "off") trigger else c(trigger, "brush"),
+        # own output instead of the package default: the default info panel
+        # errors on NA (= not significant) cells
+        output_ui = htmlOutput(pop_id),
+        output_ui_float = float,
+        # The floating box is moved to <body> while the widget is inserted,
+        # i.e. outside the part Shiny binds -> bind its output explicitly.
+        js_code = if (float) sprintf(
+          "setTimeout(function(){ Shiny.bindAll($('#%s_output_wrapper')); }, 0);",
+          hid) else "",
+        close_button = FALSE,
         click_action = function(df, output) {
-          output[[cell_output]] <- renderUI({
-            if (is.null(df)) return(NULL)
-            div(class = "alert alert-secondary py-1 small",
-                cell_fun(df$row_index, df$column_index))
+          # popover (float) or the side output panel
+          output[[pop_id]] <- renderUI({
+            x <- cell_html(df)
+            if (is.null(x)) return(if (float) NULL else p(class = "small text-muted",
+              paste("No cell selected -", trigger, "a cell.")))
+            if (float) div(class = "card shadow-sm p-2 bg-white", x) else x
           })
+          # the empty popover is 0 x 0 px, so Shiny would treat it as
+          # hidden and never render it
+          outputOptions(output, pop_id, suspendWhenHidden = FALSE)
+          # panel mode: also show it in the box above the heatmap (visible
+          # without scrolling on large heatmaps)
+          if (!float) {
+            output[[cell_output]] <- renderUI({
+              x <- cell_html(df)
+              if (is.null(x)) return(NULL)
+              div(class = "alert alert-secondary py-1 small", x)
+            })
+          }
         }
       )
+    }
+    ich_opts <- function(id) {
+      list(trigger = input[[paste0(id, "_trigger")]] %||% "click",
+           float   = input[[paste0(id, "_float")]] %||% "panel",
+           layout  = input[[paste0(id, "_layout")]] %||% "right",
+           tile    = as.numeric(input[[paste0(id, "_tile")]] %||% "5"))
     }
 
     # DNT: build when the sub-tab is visible and the selection changed
     C_built <- reactiveVal(NULL)
     observe({
       req(active() == "C_dnt")
-      s <- sel()
-      if (identical(C_built(), s)) return()
-      C_built(s)
+      s <- sel(); o <- ich_opts("C")
+      key <- list(s, o)
+      if (identical(C_built(), key)) return()
+      C_built(key)
       output$C_dnt_cell <- renderUI(NULL)
       ids <- if (isTRUE(s$drop_empty)) dnt_active_ids(pf_data, s) else s
       r <- withProgress(message = "Building ComplexHeatmap", value = 0.5,
@@ -346,14 +456,15 @@ server <- function(input, output, session) {
                         compound_split = s$compound_split, compound_cluster = TRUE,
                         endpoint_split = s$endpoint_split, endpoint_cluster = TRUE,
                         endpoint_shorten = s$endpoint_shorten,
-                        endpoint_prefix = s$endpoint_prefix))
+                        endpoint_prefix = s$endpoint_prefix,
+                        tile_mm = o$tile))
       if (!is.null(r$message)) {
         output$C_dnt_ui <- renderUI(p(r$message))
         return()
       }
       show_ich(r$ht, "C_dnt_ui", "C_dnt_cell",
                function(i, j) dnt_ich_cell_info(r$mat, r$metric, i, j),
-               size = r$size)
+               size = r$size, opts = o)
     })
 
     # Example: build once, the first time the sub-tab is opened
@@ -369,13 +480,14 @@ server <- function(input, output, session) {
     })
   }
 
-  light_server(input, output, session, show_ich)
+  light_server(input, output, session, show_ich,
+               if (has_ich) ich_opts else NULL)
 }
 
 # ==============================================================================
 # Light tabs (fixed Pilot subset; own controls, sidebar ignored)
 # ==============================================================================
-light_server <- function(input, output, session, show_ich) {
+light_server <- function(input, output, session, show_ich, ich_opts) {
 
   light_sel <- function(id) {
     list(model = input[[paste0(id, "_model")]] %||% "curvep",
@@ -390,11 +502,17 @@ light_server <- function(input, output, session, show_ich) {
   }
 
   # A. light - Clustergrammer
-  AL <- cgHeatmapServer("AL_cg", reactive({
+  AL_net <- reactive({
     s <- light_sel("AL"); x <- light_d("AL")
     if (!is.null(x$message)) return(x$message)
     dnt_cg_payload(pf_light, model = s$model, metric = s$metric,
-                   endpoint_grouping = s$grouping, colors = colors_l, d = x)$payload
+                   endpoint_grouping = s$grouping, colors = colors_l, d = x)
+  })
+  AL <- cgHeatmapServer("AL_cg", reactive({
+    r <- AL_net()
+    if (is.character(r)) return(r)
+    r$make_payload(tile_size = as.numeric(input$AL_tile %||% "14"),
+                   animate = input$AL_animate %||% TRUE)
   }))
   output$AL_sel <- renderPrint({
     dc <- AL$dendro_click(); tc <- AL$tile_click()
@@ -420,9 +538,10 @@ light_server <- function(input, output, session, show_ich) {
     CL_built <- reactiveVal(NULL)
     observe({
       req(input$main == "CL")
-      s <- light_sel("CL")
-      if (identical(CL_built(), s)) return()
-      CL_built(s)
+      s <- light_sel("CL"); o <- ich_opts("CL")
+      key <- list(s, o)
+      if (identical(CL_built(), key)) return()
+      CL_built(key)
       output$CL_cell <- renderUI(NULL)
       x <- light_d("CL")
       if (!is.null(x$message)) {
@@ -431,14 +550,14 @@ light_server <- function(input, output, session, show_ich) {
       }
       r <- dnt_ich_heatmap(pf_light, unique(x$cinfo$id), x$einfo$id,
                            pf_light$batch$df$id, s$model, s$metric, s$grouping,
-                           palettes_l)
+                           palettes_l, tile_mm = o$tile)
       if (!is.null(r$message)) {
         output$CL_ui <- renderUI(p(r$message))
         return()
       }
       show_ich(r$ht, "CL_ui", "CL_cell",
                function(i, j) dnt_ich_cell_info(r$mat, r$metric, i, j),
-               size = r$size)
+               size = r$size, opts = o)
     })
   }
 }

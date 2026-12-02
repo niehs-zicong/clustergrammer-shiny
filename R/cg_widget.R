@@ -101,6 +101,9 @@ renderCg <- function(expr, env = parent.frame(), quoted = FALSE) {
 #' @param ini_view e.g. list(N_row_sum = 20)
 #' @param opacity_scale "linear" or "log"
 #' @param input_domain max |value| mapped to full opacity (0 = auto)
+#' @param tile_size fixed tile size in px (NULL/0 = fit the matrix to the
+#'   frame, Clustergrammer's default). Large matrices then scroll.
+#' @param animate FALSE = no D3 transitions (faster on large matrices)
 #' @param ... further Clustergrammer.js arguments (see docs)
 clustergrammer <- function(net,
                            tooltip = NULL,
@@ -115,6 +118,8 @@ clustergrammer <- function(net,
                            about = NULL,
                            sidebar_width = 160,
                            ini_expand = FALSE,
+                           tile_size = NULL,
+                           animate = TRUE,
                            ...) {
   ok <- c("clust", "rank", "rankvar", "alpha")
   row_order <- match.arg(row_order, ok)
@@ -128,6 +133,8 @@ clustergrammer <- function(net,
     sidebar_width = sidebar_width,
     ini_expand    = ini_expand,
     make_modals   = TRUE,
+    tile_size     = if (is.null(tile_size)) 0 else as.numeric(tile_size),
+    animate       = isTRUE(animate),
     ...
   )
   # Clustergrammer only shows super labels when both are given

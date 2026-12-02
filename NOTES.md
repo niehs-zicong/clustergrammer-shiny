@@ -69,6 +69,26 @@ rlib/                 project R library
 * InteractiveComplexHeatmap loads Font Awesome CSS but not its font files;
   `R/load_all.R` serves them at `/webfonts` so toolbar icons show.
 
+### Display options (issue #2)
+
+`show_ich(ht, ..., opts)` in `app.R`; controls from `ich_display_controls()`.
+
+| Option | Values | How |
+|---|---|---|
+| Show cell info on | click / hover / dblclick | `action =` of the widget. Hover uses jQuery *mousestop*, so it fires when the mouse rests (one server round trip per cell). |
+| Cell info as | box / popover | `output_ui_float = TRUE` + own `output_ui = htmlOutput(<id>_dnt_info)`. |
+| Sub-heatmap panel | right / below / off | `layout = "1-(2\|3)"` / `"1\|(2-3)"`; off = `response` without `"brush"`, `layout = "1-3"`. |
+| Tile size | 3–6 mm | `dnt_ich_heatmap(tile_mm =)` overrides the body width/height after `getHeatmap()` (copied DNT-DIVER code unchanged). |
+
+Gotchas (all handled in `show_ich()`):
+* The floating box is moved to `<body>` by the package, outside the part Shiny
+  binds -> `js_code` calls `Shiny.bindAll()` on it.
+* The empty popover is 0 x 0 px, so Shiny treats it as hidden ->
+  `outputOptions(suspendWhenHidden = FALSE)`.
+* The package's default info panel errors (`if: missing value`) on NA cells
+  (= "not significant"), so a custom `output_ui` is always used.
+* Old floating boxes are removed (`removeUI`) when the heatmap is rebuilt.
+
 ## Comparison (DNT data, same selection)
 
 | | Clustergrammer | heatmaply | InteractiveComplexHeatmap |
@@ -168,6 +188,34 @@ browser renders 58k tiles fine (Clustergrammer downsamples when zoomed out).
 The generic part (`cg_network.R`, `cg_widget.R`, `cg_module.R`, `cgshiny/`)
 has no DNT code, so it can be reused for SEAZIT-DIVER. Only a
 `seazit_data.R` like `dnt_data.R` would be needed.
+
+### Tile size and animations (issue #1)
+
+`clustergrammer(..., tile_size = NULL, animate = TRUE)`; DNT:
+`dnt_cg_payload()$make_payload(tile_size, animate)` re-builds only the JSON, so
+changing these does not re-cluster.
+
+* **Tile size.** Clustergrammer always fits the matrix to its container. With
+  `tile_size > 0`, `cg.html` renders, reads the margins Clustergrammer computed
+  (labels, category bars, dendrogram, sidebar), sets the container to
+  `margins + n * tile`, and calls `resize_viz()` (twice: label font size depends
+  on tile size). The frame scrolls. Re-applied after crop/filter. Measured:
+  14 px -> 13.8 px tiles, 20 px -> 19.7 px.
+* **Animations.** `cg.html` wraps D3 v3 `transition.duration()/.delay()` (and
+  the default 250 ms) to 0 inside the iframe only. No change to
+  `clustergrammer.js`.
+* **Timings** (headless Chrome, M-series Mac, CurveP BMC):
+
+  | Selection | Tiles | Render | Reorder rows, anim. ON | anim. OFF |
+  |---|---|---|---|---|
+  | 3 groups (74 x 179) | 13 246 | ~1.2–1.4 s | **~2.5 s** (sliding) | **~0.05–0.08 s** |
+  | all groups (301 x 184) | 26 128 | ~3.1 s | ~0.06–0.26 s | ~0.06–0.26 s |
+
+  Clustergrammer already skips reorder animations above 20 000 tiles
+  (`def_large_matrix`), so the switch matters for medium selections; first
+  render time is the same. Zoom/pan frame times (median 17 ms, p95 ~35 ms) are
+  the same with and without animations and fixed tiles - lag on the full
+  data is mostly the 26 000 SVG tiles, not the animations.
 
 ### Clustergrammer limitations
 

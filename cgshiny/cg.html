@@ -20,6 +20,8 @@
   <link rel="stylesheet" href="clustergrammer/css/custom.css">
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+    #cg-holder { overflow: hidden; }
+    #cg-holder.cg-fixed { overflow: auto; }
     .cg-root { width: 100%; height: 100%; }
     .cg-msg { font-family: sans-serif; color: #666; padding: 1rem; }
     .cgshiny-tip { font-size: 12px; line-height: 1.35; }
@@ -44,6 +46,55 @@
     var cgm = null;
     var counter = 0;
     var origin = window.location.origin;
+
+    // ---- Animation switch (issue #1) --------------------------------------
+    // Clustergrammer uses ~80 D3 v3 transitions (1-2.5 s each). When
+    // animate = false every transition gets duration 0 and delay 0, so tiles
+    // move instantly. Only affects this iframe.
+    var animate = true;
+    (function () {
+      var tp = d3.transition.prototype;
+      var dur = tp.duration, del = tp.delay;
+      tp.duration = function () {
+        if (!animate && arguments.length) return dur.call(this, 0);
+        return dur.apply(this, arguments);
+      };
+      tp.delay = function () {
+        if (!animate && arguments.length) return del.call(this, 0);
+        return del.apply(this, arguments);
+      };
+      // transitions created without .duration() default to 250 ms
+      var sel_tr = d3.selection.prototype.transition;
+      d3.selection.prototype.transition = function () {
+        var t = sel_tr.apply(this, arguments);
+        return animate ? t : dur.call(t, 0);
+      };
+    })();
+
+    // ---- Fixed tile size (issue #1) ---------------------------------------
+    // Clustergrammer fits the matrix to its container. For a fixed tile size
+    // we size the container from the margins Clustergrammer computed
+    // (labels, category bars, dendrogram) + n * tile, then resize. The holder
+    // scrolls if the heatmap is larger than the frame.
+    function fixed_size(p, tile) {
+      var v = p.viz;
+      var ncol = p.network_data.col_nodes.length;
+      var nrow = p.network_data.row_nodes.length;
+      var w = v.clust.margin.left + ncol * tile + v.spillover_col_slant;
+      var h = v.clust.margin.top + nrow * tile + v.dendro_room.col + v.bottom_space;
+      var side = v.is_expand ? 0 : p.sidebar_width;
+      return {width: Math.ceil(w + side + p.buffer_width + 2),
+              height: Math.ceil(h + 2)};
+    }
+
+    function apply_tile_size(root_sel, tile) {
+      // two passes: label font size (and so margins) depends on tile size
+      for (var k = 0; k < 2; k++) {
+        var s = fixed_size(cgm.params, tile);
+        $(root_sel).css({width: s.width + 'px', height: s.height + 'px'});
+        cgm.resize_viz();
+      }
+    }
 
     function send(event, data) {
       if (window.parent && window.parent !== window) {
@@ -116,6 +167,11 @@
       if (typeof net === 'string') net = JSON.parse(net);
 
       var args = $.extend({}, payload.options || {});
+      var tile = Number(args.tile_size) || 0;
+      animate = args.animate !== false;
+      delete args.tile_size;
+      delete args.animate;
+      $('#cg-holder').toggleClass('cg-fixed', tile > 0);
       // Clustergrammer accepts 'rank_var' as an initial order but only builds
       // 'rankvar' orders -> apply variance ordering through the API after init.
       var post_reorder = {};
@@ -152,16 +208,19 @@
         setTimeout(function () {
           try {
             var nd = cgm.params.network_data;
+            // keep the fixed tile size after crop / filter
+            if (tile > 0) apply_tile_size('#' + root_id, tile);
             send('matrix_update', {
               rows: nd.row_nodes.map(function (n) { return n.name; }),
               cols: nd.col_nodes.map(function (n) { return n.name; })
             });
           } catch (e) { /* ignore */ }
-        }, 1200);
+        }, animate ? 2700 : 300);
       };
 
       try {
         cgm = Clustergrammer(args);
+        if (tile > 0) apply_tile_size('#' + root_id, tile);
         Object.keys(post_reorder).forEach(function (rc) {
           // cgm.reorder('row', ..) reorders the rows (all_reorder swaps internally)
           cgm.reorder(rc, post_reorder[rc]);

@@ -338,7 +338,8 @@ dnt_cg_payload <- function(pf_data, compound, endpoint, batch,
                            endpoint_shorten = TRUE, endpoint_prefix = FALSE,
                            views = TRUE,
                            not_tested_value = -999,
-                           d = NULL) {
+                           d = NULL,
+                           tile_size = NULL, animate = TRUE) {
 
   if (is.null(d)) {
     d <- dnt_matrix(pf_data, compound, endpoint, batch, model, metric,
@@ -425,15 +426,20 @@ dnt_cg_payload <- function(pf_data, compound, endpoint, batch,
       "Grey = not tested, white = not significant / SR <= 1."), model_label)
   }
 
-  payload <- clustergrammer(
-    net, tooltip = tt,
-    row_label = "Compound", col_label = "Endpoint",
-    tile_colors = c("#C62828", "#1565C0"),
-    about = about
-  )
+  # Re-build only the JSON (no re-clustering) when display options change
+  make_payload <- function(tile_size = NULL, animate = TRUE) {
+    clustergrammer(
+      net, tooltip = tt,
+      row_label = "Compound", col_label = "Endpoint",
+      tile_colors = c("#C62828", "#1565C0"),
+      about = about,
+      tile_size = tile_size, animate = animate
+    )
+  }
 
   list(
-    payload = payload,
+    payload = make_payload(tile_size, animate),
+    make_payload = make_payload,
     net = net,
     compound_info = cinfo,
     endpoint_info = einfo,

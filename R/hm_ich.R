@@ -20,7 +20,8 @@ dnt_ich_heatmap <- function(pf_data, compound, endpoint, batch,
                             color_palettes = dnt_color_palettes(pf_data),
                             compound_split = TRUE, compound_cluster = TRUE,
                             endpoint_split = TRUE, endpoint_cluster = TRUE,
-                            endpoint_shorten = TRUE, endpoint_prefix = FALSE) {
+                            endpoint_shorten = TRUE, endpoint_prefix = FALSE,
+                            tile_mm = 5) {
 
   if (metric == "selectivity_ratio") {
     endpoint <- setdiff(endpoint,
@@ -37,6 +38,14 @@ dnt_ich_heatmap <- function(pf_data, compound, endpoint, batch,
     endpoint_split = endpoint_split, endpoint_cluster = endpoint_cluster,
     endpoint_shorten = endpoint_shorten, endpoint_prefix = endpoint_prefix
   )
+
+  # Tile size (issue #1). DNT-DIVER's getHeatmap() hard-codes 5 mm per tile;
+  # override the body size here so the copied function stays unchanged.
+  if (!is.null(tile_mm) && tile_mm != 5) {
+    m <- res$ht@matrix
+    res$ht@matrix_param$width  <- ncol(m) * grid::unit(tile_mm, "mm")
+    res$ht@matrix_param$height <- nrow(m) * grid::unit(tile_mm, "mm")
+  }
 
   size <- round(calc_ht_size(res) * 72)   # inches -> px at 72 dpi (as DNT-DIVER)
 

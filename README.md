@@ -188,11 +188,24 @@ Colours in the DNT tabs: **grey = not tested**, **white = tested but not signifi
       (BMC / Selectivity Ratio), **Endpoint grouping** (Dataset / Key Process)
       → heatmap updates without clicking Plot
 - [ ] Compare the three light tabs – same data, three libraries
+- [ ] **Light · Clustergrammer – Tile size** (issue #1): *14 px* (default,
+      ≈ DNT-DIVER's 5 mm) gives square tiles; *10 / 20 px* change the size;
+      *Fit to window* = old behaviour (matrix stretched to the frame)
+- [ ] **Light · Clustergrammer – Animations** (issue #1): untick → reorder
+      buttons, dendrogram slider and crop update instantly (no 1–2.5 s slide)
+- [ ] **Light · ComplexHeatmap – display options** (issue #2):
+  - *Tile size* 3 / 4 / 5 / 6 mm (5 mm = DNT-DIVER)
+  - *Show cell info on*: **Click**, **Hover** (rest the mouse on a cell) or
+    **Double-click**
+  - *Cell info as*: **Box above heatmap** or **Popover at cursor**
+  - *Sub-heatmap (brush) panel*: **Right**, **Below** or **Off**
 
 ### Full · Clustergrammer
 
 **DNT data**
 - [ ] Red tiles; **darker red = lower BMC** (more potent)
+- [ ] **Tile size** 14 px (default) → large selections scroll inside the frame;
+      **Animations** are off by default here (tick to turn them on)
 - [ ] Hover a tile → compound, CASRN, endpoint, status, BMC
 - [ ] Scroll to zoom, double-click to reset
 - [ ] Left Clustergrammer sidebar: reorder buttons, dendrogram slider, search
@@ -218,6 +231,8 @@ Colours in the DNT tabs: **grey = not tested**, **white = tested but not signifi
 - [ ] Looks like the current DNT-DIVER heatmap (group gaps, legends); large → scroll
 - [ ] Click a cell → grey box above shows compound, endpoint, status, BMC
 - [ ] Drag over an area → zoomed sub-heatmap + table on the right
+- [ ] Same display options as the light tab (tile size, click / hover /
+      double-click, box / popover, sub-heatmap right / below / off)
 
 **Example data**
 - [ ] Click a cell → value shown
