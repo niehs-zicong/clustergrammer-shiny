@@ -34,25 +34,28 @@ The browser opens at **http://127.0.0.1:8888**. Press **Ctrl+C** to stop.
 | **B** | **heatmaply** (2nd choice) | R package, [CRAN](https://cran.r-project.org/package=heatmaply) | plotly heatmap: hover, zoom, dendrograms, side colour bars |
 | **C** | **InteractiveComplexHeatmap** | R package, [Bioconductor](https://bioconductor.org/packages/InteractiveComplexHeatmap/) | DNT-DIVER's current ComplexHeatmap made interactive: click, brush → sub-heatmap |
 
-All three are in **one app** (`app.R`) with **6 tabs** – each library twice
+All three are in **one app** (`app.R`) with **3 library tabs + About**
 (tab labels shorten InteractiveComplexHeatmap to "ComplexHeatmap"):
 
-| # | Tab | Data |
+| # | Tab | Sub-tabs |
 |---|---|---|
-| 1 | **Light · Clustergrammer** | light DNT dataset (Pilot, 40 compounds × 40 endpoints) – app opens here |
-| 2 | **Light · heatmaply** | light DNT dataset |
-| 3 | **Light · ComplexHeatmap** | light DNT dataset |
-| 4 | **Full · Clustergrammer** | full DNT data (sidebar) + Example data sub-tab |
-| 5 | **Full · heatmaply** | full DNT data (sidebar) + Example data sub-tab |
-| 6 | **Full · ComplexHeatmap** | full DNT data (sidebar) + Example data sub-tab |
-| 7 | About | instructions + comparison table |
+| 1 | **Clustergrammer** – app opens here | DNT data · Example data |
+| 2 | **heatmaply** | DNT data · Example data |
+| 3 | **ComplexHeatmap** | DNT data · Example data |
+| 4 | About | instructions + comparison table |
 
-* **Light ·** tabs – a small, fixed light dataset: instant, easy to read, safe
-  to share. They ignore the sidebar and have their own small controls.
-* **Full ·** tabs – the full DNT data chosen in the sidebar, each with a
-  **DNT data** and an **Example data** sub-tab (the library's own small demo).
+Each **DNT data** sub-tab has its own **Data switch**:
 
-| Library | Light tab | Full tab – DNT data | Full tab – Example data |
+* **Light** (default) – a small, fixed Pilot subset (40 compounds × 40
+  endpoints): instant, easy to read, safe to share.
+* **Full** – the full DNT data chosen in the sidebar.
+
+The switch is per tab, so you can e.g. show Light in Clustergrammer and Full in
+heatmaply. The **sidebar** settings (Model, Metric, Endpoint grouping,
+Clustering / display) apply to **both** Light and Full after **Plot**; Stage,
+Compound groups and Endpoint groups apply to Full only.
+
+| Library | DNT data – Light | DNT data – Full | Example data |
 |---|---|---|---|
 | A. Clustergrammer | Pilot 40 × 40 | DNT compounds × endpoints (sidebar) | Clustergrammer example: 38 genes × 29 cell lines (`rc_two_cats.txt`) |
 | B. heatmaply | Pilot 40 × 40 | DNT compounds × endpoints (sidebar) | R built-in `mtcars` |
@@ -66,8 +69,8 @@ All three are in **one app** (`app.R`) with **6 tabs** – each library twice
 | `data/pf_data_light.rds` | light subset: Pilot stage, 40 × 40 (built by `data-raw/make_light_data.R`) | yes |
 | `data/rc_two_cats.txt` | Clustergrammer example | yes |
 
-If `data/pf_data.rds` is missing, the app still starts: the **Full ·** tabs use
-the light data and show a note.
+If `data/pf_data.rds` is missing, the app still starts with Light data only;
+the **Full** option of the switch is greyed out.
 
 ---
 
@@ -151,23 +154,22 @@ development apps in `apps/` also work:
 ## 2. How to use it
 
 ```
-[Light · Clustergrammer] [Light · heatmaply] [Light · ComplexHeatmap]   ← own buttons: Model / Metric / Grouping
-[Full · Clustergrammer]  [Full · heatmaply]  [Full · ComplexHeatmap]  [About]
-      [DNT data] [Example data]
-Left sidebar → choose data → click [Plot]   (applies to the Full · tabs, "DNT data")
+[Clustergrammer] [heatmaply] [ComplexHeatmap] [About]
+   [DNT data] [Example data]
+   Data: (•) Light – Pilot 40×40   ( ) Full – sidebar selection     ← per tab
+Left sidebar → settings → click [Plot]   (applies to Light and Full)
 ```
 
-1. The app opens on **Light · Clustergrammer** – the light dataset (Pilot,
-   40 × 40) shows immediately.
-2. **Light ·** tabs: switch between the three to compare the libraries on the
-   same small data. Use the **Model / Metric / Endpoint grouping** buttons at the
-   top of each light tab – the sidebar does not apply here.
-3. **Full ·** tabs: in the sidebar choose **Stage, Compound groups, Endpoint
-   grouping, Model, Metric**, then click **Plot**. All three Full **DNT data**
-   tabs show the same selection (starts with 3 compound groups: Drug, PFAS,
-   Flame Retardant).
-4. **Example data** (sub-tab inside each Full tab) is the library's own small
-   demo; the sidebar does not affect it.
+1. The app opens on **Clustergrammer → DNT data → Light** – the light dataset
+   (Pilot, 40 × 40) shows immediately.
+2. Switch tabs to compare the libraries. Each tab's **Data** switch is
+   independent (Light in one tab, Full in another is fine).
+3. **Sidebar**: choose **Model, Metric, Endpoint grouping** (and under
+   *Clustering / display*), then click **Plot** – applies to Light and Full.
+   **Stage, Compound groups, Endpoint groups** only change Full (starts with 3
+   compound groups: Drug, PFAS, Flame Retardant).
+4. **Example data** sub-tab: the library's own small demo; the sidebar does not
+   affect it.
 5. **About** tab: short instructions and a comparison table.
 
 Colours in the DNT tabs: **grey = not tested**, **white = tested but not significant**.
@@ -176,46 +178,35 @@ Colours in the DNT tabs: **grey = not tested**, **white = tested but not signifi
 
 ## 3. What to test
 
-### Light tabs (light Pilot data, 40 × 40)
+### Data switch (each tab)
 
-- [ ] **Light · Clustergrammer** – heatmap appears immediately (40 × 40); hover a
-      tile → details; click a dendrogram block → compound names in the box below
-- [ ] **Light · heatmaply** – DNT colours (red = low BMC); hover shows details;
-      drag to zoom
-- [ ] **Light · ComplexHeatmap** – DNT-DIVER-style heatmap; click a cell → info
-      box above; drag an area → sub-heatmap
-- [ ] In each light tab: switch **Model** (CurveP / Hill), **Metric**
-      (BMC / Selectivity Ratio), **Endpoint grouping** (Dataset / Key Process)
-      → heatmap updates without clicking Plot
-- [ ] Compare the three light tabs – same data, three libraries
-- [ ] **Light · Clustergrammer – Tile size** (issue #1): *14 px* (default,
-      ≈ DNT-DIVER's 5 mm) gives square tiles; *10 / 20 px* change the size;
-      *Fit to window* = old behaviour (matrix stretched to the frame)
-- [ ] **Light · Clustergrammer – Animations** (issue #1): untick → reorder
-      buttons, dendrogram slider and crop update instantly (no 1–2.5 s slide)
-- [ ] **Light · ComplexHeatmap – display options** (issue #2):
-  - *Tile size* 3 / 4 / 5 / 6 mm (5 mm = DNT-DIVER)
-  - *Show cell info on*: **Click**, **Hover** (rest the mouse on a cell) or
-    **Double-click**
-  - *Cell info as*: **Box above heatmap** or **Popover at cursor**
-  - *Sub-heatmap (brush) panel*: **Right**, **Below** or **Off**
+- [ ] App opens on Clustergrammer with **Light** – heatmap appears immediately (40 × 40)
+- [ ] Switch to **Full** → the sidebar selection is shown; back to **Light** → 40 × 40 again
+- [ ] Switch is per tab: Light in Clustergrammer, Full in heatmaply → each keeps its own
+- [ ] Change **Metric** / **Model** / **Endpoint grouping** in the sidebar + **Plot**
+      → Light and Full both update
+- [ ] Compare the three tabs on Light – same data, three libraries
 
-### Full · Clustergrammer
+### Clustergrammer
 
 **DNT data**
 - [ ] Red tiles; **darker red = lower BMC** (more potent)
-- [ ] **Tile size** 14 px (default) → large selections scroll inside the frame;
-      **Animations** are off by default here (tick to turn them on)
 - [ ] Hover a tile → compound, CASRN, endpoint, status, BMC
+- [ ] Click a dendrogram block → compound names in the box below
 - [ ] Scroll to zoom, double-click to reset
 - [ ] Left Clustergrammer sidebar: reorder buttons, dendrogram slider, search
-- [ ] Click a grey dendrogram block → compound names appear in the box below
+- [ ] **Tile size** (issue #1): *14 px* (default, ≈ DNT-DIVER's 5 mm) gives square
+      tiles; *10 / 20 px* change the size; *Fit to window* = old behaviour.
+      Large selections scroll inside the frame
+- [ ] **Animations** (issue #1): on for Light, off for Full (switches with the
+      Data switch; tick/untick by hand). Off → reorder, dendrogram slider and crop
+      update instantly (no 1–2.5 s slide)
 
 **Example data**
 - [ ] Change Distance / Linkage / Order → heatmap rebuilds
 - [ ] Clicks show in *"Events sent back to Shiny"*
 
-### Full · heatmaply
+### heatmaply
 
 **DNT data**
 - [ ] Real DNT colours: red = low BMC, blue = high BMC
@@ -225,24 +216,28 @@ Colours in the DNT tabs: **grey = not tested**, **white = tested but not signifi
 **Example data** (mtcars)
 - [ ] *Row clusters* slider → dendrogram branches recolour
 
-### Full · ComplexHeatmap (InteractiveComplexHeatmap)
+### ComplexHeatmap (InteractiveComplexHeatmap)
 
 **DNT data**
 - [ ] Looks like the current DNT-DIVER heatmap (group gaps, legends); large → scroll
 - [ ] Click a cell → grey box above shows compound, endpoint, status, BMC
 - [ ] Drag over an area → zoomed sub-heatmap + table on the right
-- [ ] Same display options as the light tab (tile size, click / hover /
-      double-click, box / popover, sub-heatmap right / below / off)
+- [ ] Display options (issues #1, #2):
+  - *Tile size* 3 / 4 / 5 / 6 mm (5 mm = DNT-DIVER)
+  - *Show cell info on*: **Click**, **Hover** (rest the mouse on a cell) or
+    **Double-click**
+  - *Cell info as*: **Box above heatmap** or **Popover at cursor**
+  - *Sub-heatmap (brush) panel*: **Right**, **Below** or **Off**
 
 **Example data**
 - [ ] Click a cell → value shown
 - [ ] Drag → sub-heatmap
 
-### Sidebar settings to try (Full · tabs; click **Plot** after each)
-- [ ] More compound groups (all groups = slower, especially heatmaply and ComplexHeatmap)
+### Sidebar settings to try (click **Plot** after each)
+- [ ] More compound groups (Full only; all groups = slower, especially heatmaply and ComplexHeatmap)
 - [ ] **Hill** + **Selectivity Ratio** → colours change
 - [ ] **Key Process** grouping → KNDP / e-KNDP colour bars
-- [ ] *Clustering / display* → untick *Split compounds by group* → gaps disappear in Full · ComplexHeatmap
+- [ ] *Clustering / display* → untick *Split compounds by group* → gaps disappear in ComplexHeatmap
 
 ---
 
@@ -301,7 +296,7 @@ Last line should be `ALL TESTS PASSED` (50 checks; without `data/pf_data.rds` th
 | R console seems "stuck" | The app is running – press Esc (RStudio) or Ctrl+C to stop it |
 | Blank / slow heatmap | Wait, select fewer compound groups, or press Cmd+Opt+I → Console for red errors |
 | `package … was built under R version …` | Harmless warning |
-| Note *"data/pf_data.rds not found"* | Full data missing (not in git) – `cp ../dnt-diver/data/pf_data.rds data/`; until then the Full · tabs use the light data |
+| Note *"data/pf_data.rds not found"* | Full data missing (not in git) – `cp ../dnt-diver/data/pf_data.rds data/`; until then only Light is available (Full greyed out) |
 
 ---
 
@@ -325,7 +320,7 @@ git, see `.gitignore`). `data/pf_data_light.rds` is rebuilt from it with
 **Layout**
 
 ```
-app.R                     the app (3 Light · tabs, 3 Full · tabs, About)
+app.R                     the app (3 library tabs with Light/Full switch, About)
 README.md                 this file
 NOTES.md                  technical notes, data mapping, DNT-DIVER integration, limitations
 install_packages.R        one-time install into rlib/
@@ -333,7 +328,7 @@ R/
   setup.R, load_all.R     package library + loading
   dnt_data.R              DNT data (shared matrix, colours, Clustergrammer payload)
   dnt_inputs.R            sidebar
-  examples.R              example-data heatmaps (Full · tabs, Example data)
+  examples.R              example-data heatmaps (Example data sub-tabs)
   cg_network.R, cg_widget.R, cg_module.R   Clustergrammer in R/Shiny (generic)
   hm_heatmaply.R          heatmaply for DNT data
   hm_ich.R                InteractiveComplexHeatmap for DNT data

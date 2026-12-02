@@ -3,7 +3,11 @@
 #
 #   A. Clustergrammer   B. heatmaply   C. InteractiveComplexHeatmap   About
 #   Each option has two sub-tabs: "DNT data" and "Example data".
-#   The sidebar applies to all three "DNT data" sub-tabs (same selection).
+#   "DNT data" has its own Light / Full switch:
+#     Light = fixed Pilot subset (40 x 40, data/pf_data_light.rds)
+#     Full  = the sidebar selection on data/pf_data.rds
+#   The sidebar settings (model, metric, grouping, clustering/display) apply
+#   to both; Stage / Compound groups / Endpoint groups only to Full.
 #
 # Run (terminal, in this folder):
 #   Rscript -e 'shiny::runApp(launch.browser=TRUE, port=8888)'
@@ -17,11 +21,9 @@ has_full <- file.exists("data/pf_data.rds")
 pf_light <- readRDS("data/pf_data_light.rds")
 pf_data  <- if (has_full) readRDS("data/pf_data.rds") else pf_light
 
+# Light data uses the same colours as the full data (subset of the same names)
 colors   <- dnt_colors(pf_data)
 palettes <- dnt_color_palettes(pf_data)
-# light tabs use the same colours as the full tabs (subset of the same names)
-colors_l   <- colors
-palettes_l <- palettes
 cg_ex    <- ex_cg_data()
 
 # Start with a smaller selection so the first render is quick
@@ -32,28 +34,34 @@ missing_pkg <- function(pkg) {
       paste(pkg, "is not installed. Run:  Rscript install_packages.R"))
 }
 
-legend_note <- p(class = "small text-muted mb-1",
-                 "Grey = not tested, white = tested but not significant.")
+n_light <- sprintf("%d x %d", nrow(pf_light$compound$df), nrow(pf_light$endpoint$df))
 
-full_missing_note <- if (!has_full) div(
-  class = "alert alert-info py-1 small",
-  "data/pf_data.rds not found - the DNT data tabs use the light (Pilot) data.",
-  "Copy the full data: cp ../dnt-diver/data/pf_data.rds data/"
-)
-
-# Small per-tab controls for the light tabs
-light_controls <- function(id) {
-  div(
-    class = "d-flex flex-wrap gap-4 align-items-end mb-1",
-    radioButtons(paste0(id, "_model"), "Model",
-                 c("CurveP" = "curvep", "Hill" = "hill"), inline = TRUE),
-    radioButtons(paste0(id, "_metric"), "Metric",
-                 c("BMC" = "bmd", "Selectivity Ratio" = "selectivity_ratio"),
-                 inline = TRUE),
-    radioButtons(paste0(id, "_grouping"), "Endpoint grouping",
-                 c("Dataset" = "dataset", "Key Process" = "group"), inline = TRUE)
+# Light / Full switch for one "DNT data" sub-tab (each tab has its own)
+data_switch <- function(id) {
+  tagList(
+    radioButtons(
+      paste0(id, "_data"), "Data",
+      choiceNames = list(
+        paste0("Light (Pilot ", n_light, ")"),
+        if (has_full) "Full (sidebar selection)"
+        else "Full (not available: data/pf_data.rds missing)"
+      ),
+      choiceValues = list("light", "full"),
+      selected = "light", inline = TRUE
+    ),
+    if (!has_full) tags$script(HTML(sprintf(
+      "$(function(){ $('input[name=%s_data][value=full]').prop('disabled', true); });",
+      id)))
   )
 }
+
+data_note <- p(
+  class = "small text-muted mb-1",
+  "Light = fixed Pilot subset; Full = Stage / Compound groups / Endpoint groups",
+  "from the sidebar. Model, Metric, Grouping and Clustering / display settings",
+  "apply to both after", tags$b("Plot"), ". Grey = not tested,",
+  "white = tested but not significant."
+)
 
 # Display options (issue #1): Clustergrammer tile size + animations.
 # Changing them only re-draws; it does not re-cluster.
@@ -87,30 +95,22 @@ ich_display_controls <- function(id) {
   )
 }
 
-light_note <- p(
-  class = "small text-muted mb-1",
-  sprintf(paste("Light data: Pilot stage, %d compounds x %d endpoints (fixed",
-                "subset, data/pf_data_light.rds). The sidebar does not apply here;",
-                "use the controls below."),
-          nrow(pf_light$compound$df), nrow(pf_light$endpoint$df))
-)
-
 # ------------------------------------------------------------------------------
 # UI
 # ------------------------------------------------------------------------------
 tab_A <- nav_panel(
-  "Full · Clustergrammer", value = "A",
+  "Clustergrammer", value = "A",
   navset_underline(
     id = "A_sub",
     nav_panel(
       "DNT data", value = "dnt",
-      full_missing_note, legend_note,
+      data_switch("A"), data_note,
       p(class = "small text-muted mb-1",
         "Darker red = lower BMC (more potent). Scroll to zoom, double-click to",
         "reset. Clustergrammer sidebar: reorder, dendrogram slider, search, crop.",
         "Fixed tile size: scroll inside the frame for large selections."),
-      cg_display_controls("A", tile = "14", animate = FALSE),
-      cgHeatmapUI("A_dnt", height = "calc(100vh - 300px)"),
+      cg_display_controls("A", tile = "14", animate = TRUE),
+      cgHeatmapUI("A_dnt", height = "calc(100vh - 340px)"),
       verbatimTextOutput("A_dnt_sel", placeholder = TRUE)
     ),
     nav_panel(
@@ -135,16 +135,16 @@ tab_A <- nav_panel(
 )
 
 tab_B <- nav_panel(
-  "Full · heatmaply", value = "B",
+  "heatmaply", value = "B",
   if (!has_heatmaply) missing_pkg("heatmaply") else navset_underline(
     id = "B_sub",
     nav_panel(
       "DNT data", value = "dnt",
-      full_missing_note, legend_note,
+      data_switch("B"), data_note,
       p(class = "small text-muted mb-1",
         "Hover for details. Drag a box to zoom, double-click to reset.",
         "Camera icon saves a PNG."),
-      plotlyOutput("B_dnt", height = "calc(100vh - 240px)")
+      plotlyOutput("B_dnt", height = "calc(100vh - 280px)")
     ),
     nav_panel(
       "Example data", value = "ex",
@@ -163,12 +163,12 @@ tab_B <- nav_panel(
 )
 
 tab_C <- nav_panel(
-  "Full · ComplexHeatmap", value = "C",
+  "ComplexHeatmap", value = "C",
   if (!has_ich) missing_pkg("InteractiveComplexHeatmap") else navset_underline(
     id = "C_sub",
     nav_panel(
       "DNT data", value = "dnt",
-      full_missing_note, legend_note,
+      data_switch("C"), data_note,
       p(class = "small text-muted mb-1",
         "Same heatmap as DNT-DIVER today. Click a cell for details; drag (brush)",
         "an area for a zoomed sub-heatmap + table. Large selections: scroll."),
@@ -186,30 +186,6 @@ tab_C <- nav_panel(
   )
 )
 
-tab_A_light <- nav_panel(
-  "Light · Clustergrammer", value = "AL",
-  light_note, light_controls("AL"), cg_display_controls("AL"), legend_note,
-  cgHeatmapUI("AL_cg", height = "calc(100vh - 340px)"),
-  verbatimTextOutput("AL_sel", placeholder = TRUE)
-)
-
-tab_B_light <- nav_panel(
-  "Light · heatmaply", value = "BL",
-  if (!has_heatmaply) missing_pkg("heatmaply") else tagList(
-    light_note, light_controls("BL"), legend_note,
-    plotlyOutput("BL_hm", height = "calc(100vh - 280px)")
-  )
-)
-
-tab_C_light <- nav_panel(
-  "Light · ComplexHeatmap", value = "CL",
-  if (!has_ich) missing_pkg("InteractiveComplexHeatmap") else tagList(
-    light_note, light_controls("CL"), ich_display_controls("CL"), legend_note,
-    htmlOutput("CL_cell"),
-    div(style = "overflow: auto;", uiOutput("CL_ui"))
-  )
-)
-
 tab_about <- nav_panel(
   "About", value = "about",
   div(
@@ -218,17 +194,21 @@ tab_about <- nav_panel(
     p("Three libraries to make the DNT-DIVER Integrative Analysis heatmap interactive:",
       tags$b("Clustergrammer"), ",", tags$b("heatmaply"), "and",
       tags$b("InteractiveComplexHeatmap"), "(tabs say \"ComplexHeatmap\")."),
-    p(tags$b("Light ·"), "tabs (first three): the three libraries on a small, fixed",
-      "light dataset (Pilot stage, 40 compounds x 40 endpoints) - instant, easy to",
-      "read, safe to share. They ignore the sidebar; use the Model / Metric /",
-      "Endpoint grouping buttons at the top of each light tab."),
-    p(tags$b("Full ·"), "tabs (next three): the full DNT data chosen in the sidebar.",
-      "Each has a", tags$b("DNT data"), "sub-tab and an", tags$b("Example data"),
-      "sub-tab (the library's own small example). For the Full tabs:"),
+    p("Each library tab has a", tags$b("DNT data"), "sub-tab and an",
+      tags$b("Example data"), "sub-tab (the library's own small example)."),
+    p("In", tags$b("DNT data"), "each tab has its own", tags$b("Data"), "switch:"),
+    tags$ul(
+      tags$li(tags$b("Light"), "- a small, fixed Pilot subset (", n_light,
+              "compounds x endpoints): instant, easy to read, safe to share."),
+      tags$li(tags$b("Full"), "- the full DNT data, selected in the sidebar")
+    ),
     tags$ol(
-      tags$li("Choose Stage, Compound groups, Endpoint grouping, Model, Metric in the sidebar."),
-      tags$li("Click ", tags$b("Plot"), ". All three DNT tabs use the same selection."),
-      tags$li("Switch tabs to compare. A tab is built the first time you open it.")
+      tags$li("In the sidebar choose Model, Metric, Endpoint grouping and (for",
+              "Full) Stage, Compound groups, Endpoint groups."),
+      tags$li("Click ", tags$b("Plot"), ". The settings apply to all three tabs,",
+              "Light and Full."),
+      tags$li("Switch Light / Full in a tab, or switch tabs to compare. Tabs can",
+              "show different data (e.g. Light in one, Full in another).")
     ),
     p("Colours: grey = not tested, white = tested but not significant."),
     tags$table(
@@ -266,16 +246,18 @@ tab_about <- nav_panel(
 ui <- page_navbar(
   title = "DNT-DIVER interactive heatmaps",
   id = "main",
-  selected = "AL",
+  selected = "A",
   theme = bs_theme(version = 5, preset = "litera"),
   sidebar = sidebar(
     width = 320,
     title = "DNT data selection",
     dntInputsUI("in", pf_data, colors, selected_groups = default_groups),
     hr(),
+    p(class = "small text-muted",
+      "Light data ignores Stage, Compound groups and Endpoint groups."),
     textOutput("summary")
   ),
-  tab_A_light, tab_B_light, tab_C_light, tab_A, tab_B, tab_C, tab_about
+  tab_A, tab_B, tab_C, tab_about
 )
 
 # ------------------------------------------------------------------------------
@@ -285,44 +267,71 @@ server <- function(input, output, session) {
 
   sel <- dntInputsServer("in", pf_data, colors)
 
-  d <- reactive({
+  # ---- data sources -----------------------------------------------------------
+  # Each "DNT data" sub-tab has its own Light / Full switch (input$<tab>_data).
+  # The sidebar settings apply to both; Light keeps its fixed compounds,
+  # endpoints and stage.
+  pf_of <- function(src) if (identical(src, "full")) pf_data else pf_light
+  sel_of <- function(src) {
     s <- sel()
-    dnt_matrix(pf_data, s$compound, s$endpoint, s$batch, s$model, s$metric,
+    if (!identical(src, "full")) {
+      s$compound <- pf_light$compound$df$id
+      s$endpoint <- pf_light$endpoint$df$id
+      s$batch    <- pf_light$batch$df$id
+    }
+    s
+  }
+  matrix_of <- function(src) {
+    s <- sel_of(src)
+    dnt_matrix(pf_of(src), s$compound, s$endpoint, s$batch, s$model, s$metric,
                s$endpoint_grouping, colors, s$drop_empty,
                s$endpoint_shorten, s$endpoint_prefix)
-  })
+  }
+  # cached per source: switching Light <-> Full does not recompute
+  d_src <- list(light = reactive(matrix_of("light")),
+                full  = reactive(matrix_of("full")))
+  src <- function(tab) {
+    v <- input[[paste0(tab, "_data")]] %||% "light"
+    if (!has_full) "light" else v
+  }
 
   output$summary <- renderText({
-    x <- d()
-    if (!is.null(x$message)) return(x$message)
-    sprintf("%d compounds x %d endpoints | %d active, %d not tested",
-            x$info$n_row, x$info$n_col, x$info$n_active, x$info$n_not_tested)
+    x <- d_src$full()
+    full <- if (!is.null(x$message)) x$message else
+      sprintf("Full: %d compounds x %d endpoints | %d active, %d not tested",
+              x$info$n_row, x$info$n_col, x$info$n_active, x$info$n_not_tested)
+    if (has_full) full else "Full data not available (light data only)."
   })
 
   # Which sub-tab is visible ("A_dnt", "B_ex", ...)
   active <- reactive({
     m <- input$main
     if (is.null(m) || m == "about") return("about")
-    if (m %in% c("AL", "BL", "CL")) return(m)
     paste0(m, "_", input[[paste0(m, "_sub")]] %||% "dnt")
   })
 
   # ============================ A. Clustergrammer =============================
-  # clustering (slow) and display options (fast) are separate reactives
-  A_dnt_net <- reactive({
-    x <- d(); s <- sel()
+  # clustering (slow, cached per source) and display options (fast) are
+  # separate reactives
+  cg_net_of <- function(key) reactive({
+    x <- d_src[[key]](); s <- sel()
     if (!is.null(x$message)) return(x$message)
-    dnt_cg_payload(pf_data, metric = s$metric, model = s$model,
+    dnt_cg_payload(pf_of(key), metric = s$metric, model = s$model,
                    endpoint_grouping = s$endpoint_grouping, colors = colors,
                    dist_type = s$dist_type, linkage = s$linkage,
                    impute = s$impute, d = x)
   })
+  A_net <- list(light = cg_net_of("light"), full = cg_net_of("full"))
   A_dnt_payload <- reactive({
-    r <- A_dnt_net()
+    r <- A_net[[src("A")]]()
     if (is.character(r)) return(r)
     r$make_payload(tile_size = as.numeric(input$A_tile %||% "14"),
                    animate = isTRUE(input$A_animate))
   })
+  # animations: on for Light, off for Full (can still be changed by hand)
+  observeEvent(input$A_data, {
+    updateCheckboxInput(session, "A_animate", value = input$A_data == "light")
+  }, ignoreInit = TRUE)
   A_dnt <- cgHeatmapServer("A_dnt", A_dnt_payload)
 
   output$A_dnt_sel <- renderPrint({
@@ -346,11 +355,12 @@ server <- function(input, output, session) {
   # ============================ B. heatmaply ==================================
   if (has_heatmaply) {
     output$B_dnt <- renderPlotly({
-      x <- d(); s <- sel()
+      k <- src("B"); x <- d_src[[k]](); s <- sel()
       validate(need(is.null(x$message), x$message))
       withProgress(message = "Building heatmaply", value = 0.5,
         dnt_heatmaply(x, palettes, dist_type = s$dist_type,
-                      linkage = s$linkage, impute = s$impute))
+                      linkage = s$linkage, impute = s$impute,
+                      fontsize = if (k == "light") 9 else 7))
     })
     output$B_ex <- renderPlotly(
       ex_heatmaply(input$B_ex_krow, input$B_ex_kcol, input$B_ex_link)
@@ -444,14 +454,14 @@ server <- function(input, output, session) {
     C_built <- reactiveVal(NULL)
     observe({
       req(active() == "C_dnt")
-      s <- sel(); o <- ich_opts("C")
-      key <- list(s, o)
+      k <- src("C"); s <- sel_of(k); o <- ich_opts("C"); pf <- pf_of(k)
+      key <- list(k, s, o)
       if (identical(C_built(), key)) return()
       C_built(key)
       output$C_dnt_cell <- renderUI(NULL)
-      ids <- if (isTRUE(s$drop_empty)) dnt_active_ids(pf_data, s) else s
+      ids <- if (isTRUE(s$drop_empty)) dnt_active_ids(pf, s) else s
       r <- withProgress(message = "Building ComplexHeatmap", value = 0.5,
-        dnt_ich_heatmap(pf_data, ids$compound, ids$endpoint, s$batch, s$model,
+        dnt_ich_heatmap(pf, ids$compound, ids$endpoint, s$batch, s$model,
                         s$metric, s$endpoint_grouping, palettes,
                         compound_split = s$compound_split, compound_cluster = TRUE,
                         endpoint_split = s$endpoint_split, endpoint_cluster = TRUE,
@@ -477,87 +487,6 @@ server <- function(input, output, session) {
         HTML(sprintf("<b>%s</b> x <b>%s</b> = %.3f", rownames(ex$mat)[i],
                      colnames(ex$mat)[j], ex$mat[i, j]))
       })
-    })
-  }
-
-  light_server(input, output, session, show_ich,
-               if (has_ich) ich_opts else NULL)
-}
-
-# ==============================================================================
-# Light tabs (fixed Pilot subset; own controls, sidebar ignored)
-# ==============================================================================
-light_server <- function(input, output, session, show_ich, ich_opts) {
-
-  light_sel <- function(id) {
-    list(model = input[[paste0(id, "_model")]] %||% "curvep",
-         metric = input[[paste0(id, "_metric")]] %||% "bmd",
-         grouping = input[[paste0(id, "_grouping")]] %||% "dataset")
-  }
-  light_d <- function(id) {
-    s <- light_sel(id)
-    dnt_matrix(pf_light, pf_light$compound$df$id, pf_light$endpoint$df$id,
-               pf_light$batch$df$id, s$model, s$metric, s$grouping, colors_l,
-               drop_empty = TRUE)
-  }
-
-  # A. light - Clustergrammer
-  AL_net <- reactive({
-    s <- light_sel("AL"); x <- light_d("AL")
-    if (!is.null(x$message)) return(x$message)
-    dnt_cg_payload(pf_light, model = s$model, metric = s$metric,
-                   endpoint_grouping = s$grouping, colors = colors_l, d = x)
-  })
-  AL <- cgHeatmapServer("AL_cg", reactive({
-    r <- AL_net()
-    if (is.character(r)) return(r)
-    r$make_payload(tile_size = as.numeric(input$AL_tile %||% "14"),
-                   animate = input$AL_animate %||% TRUE)
-  }))
-  output$AL_sel <- renderPrint({
-    dc <- AL$dendro_click(); tc <- AL$tile_click()
-    out <- character(0)
-    if (!is.null(dc)) out <- c(out, paste0("Clicked ", dc$inst_rc, " cluster (",
-      length(dc$names), "): ", paste(unlist(dc$names), collapse = "; ")))
-    if (!is.null(tc)) out <- c(out, paste("Clicked tile:", tc$row, "|", tc$col))
-    if (length(out) == 0) cat("Click a dendrogram cluster or a tile to see it here")
-    else cat(out, sep = "\n")
-  })
-
-  # B. light - heatmaply
-  if (has_heatmaply) {
-    output$BL_hm <- renderPlotly({
-      x <- light_d("BL")
-      validate(need(is.null(x$message), x$message))
-      dnt_heatmaply(x, palettes_l, fontsize = 9)
-    })
-  }
-
-  # C. light - InteractiveComplexHeatmap (built when the tab is visible)
-  if (has_ich) {
-    CL_built <- reactiveVal(NULL)
-    observe({
-      req(input$main == "CL")
-      s <- light_sel("CL"); o <- ich_opts("CL")
-      key <- list(s, o)
-      if (identical(CL_built(), key)) return()
-      CL_built(key)
-      output$CL_cell <- renderUI(NULL)
-      x <- light_d("CL")
-      if (!is.null(x$message)) {
-        output$CL_ui <- renderUI(p(x$message))
-        return()
-      }
-      r <- dnt_ich_heatmap(pf_light, unique(x$cinfo$id), x$einfo$id,
-                           pf_light$batch$df$id, s$model, s$metric, s$grouping,
-                           palettes_l, tile_mm = o$tile)
-      if (!is.null(r$message)) {
-        output$CL_ui <- renderUI(p(r$message))
-        return()
-      }
-      show_ich(r$ht, "CL_ui", "CL_cell",
-               function(i, j) dnt_ich_cell_info(r$mat, r$metric, i, j),
-               size = r$size, opts = o)
     })
   }
 }

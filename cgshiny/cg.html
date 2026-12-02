@@ -47,6 +47,30 @@
     var counter = 0;
     var origin = window.location.origin;
 
+    // ---- Stale timers --------------------------------------------------------
+    // Clustergrammer schedules delayed work with setTimeout(fn, ms, cgm) or
+    // setTimeout(fn, ms, params) (e.g. resize 0.5-2.5 s later). If the heatmap
+    // was replaced in the meantime its root is gone and the callback throws.
+    // Skip such callbacks.
+    (function () {
+      var st = window.setTimeout;
+      function dead(a) {
+        var root = a && ((a.params && a.params.root) || a.root);
+        return typeof root === 'string' && root.charAt(0) === '#' &&
+               !document.getElementById(root.slice(1));
+      }
+      window.setTimeout = function (fn, ms) {
+        var extra = Array.prototype.slice.call(arguments, 2);
+        if (typeof fn !== 'function' || extra.length === 0) {
+          return st.apply(window, arguments);
+        }
+        return st(function () {
+          for (var i = 0; i < extra.length; i++) if (dead(extra[i])) return;
+          fn.apply(window, extra);
+        }, ms);
+      };
+    })();
+
     // ---- Animation switch (issue #1) --------------------------------------
     // Clustergrammer uses ~80 D3 v3 transitions (1-2.5 s each). When
     // animate = false every transition gets duration 0 and delay 0, so tiles

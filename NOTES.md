@@ -9,13 +9,19 @@ each library's example data and with DNT-DIVER data, all in one app:
 Rscript -e 'shiny::runApp(launch.browser=TRUE, port=8888)'     # app.R
 ```
 
-`app.R` tabs, in order: **Light · Clustergrammer**, **Light · heatmaply**,
-**Light · ComplexHeatmap** (fixed light Pilot subset, own Model / Metric /
-Grouping controls, sidebar ignored; the app opens on the first one), then
-**Full · Clustergrammer**, **Full · heatmaply**, **Full · ComplexHeatmap**
-(each with *DNT data* and *Example data* sub-tabs; the sidebar drives the three
-*DNT data* sub-tabs) and **About**. "ComplexHeatmap" in tab labels =
-InteractiveComplexHeatmap. Internal tab values: AL/BL/CL (light), A/B/C (full).
+`app.R` tabs: **Clustergrammer** (A), **heatmaply** (B), **ComplexHeatmap**
+(C, = InteractiveComplexHeatmap) and **About**. Each library tab has *DNT data*
+and *Example data* sub-tabs. *DNT data* has its own Light / Full switch
+(`input$A_data`, `B_data`, `C_data`; default Light, the app opens on A):
+
+* Light = `pf_light` with all its compounds / endpoints / stage;
+  Full = `pf_data` with the sidebar's Stage / Compound groups / Endpoint groups.
+* All other sidebar settings (model, metric, grouping, clustering, display)
+  apply to both, after **Plot**.
+* `d_src$light()` / `d_src$full()` (and the Clustergrammer networks) are cached
+  per source, so switching does not recompute; ComplexHeatmap rebuilds only when
+  its tab is visible and (source, selection, options) changed.
+* Without `data/pf_data.rds` the Full option is disabled.
 
 Light data: `data/pf_data_light.rds`, built by `data-raw/make_light_data.R`
 from `data/pf_data.rds`: Pilot batch only, 40 compounds (up to 2 per compound
@@ -39,7 +45,7 @@ Tests: `Rscript --vanilla tests/test_cg_network.R` (50 checks).
 ## Layout
 
 ```
-app.R                 the app (3 Light · tabs, 3 Full · tabs, About)
+app.R                 the app (3 library tabs with Light/Full switch, About)
 data-raw/             make_light_data.R -> data/pf_data_light.rds
 apps/                 single-library apps (development)
 R/setup.R             adds ./rlib to .libPaths()
@@ -216,6 +222,15 @@ changing these does not re-cluster.
   render time is the same. Zoom/pan frame times (median 17 ms, p95 ~35 ms) are
   the same with and without animations and fixed tiles - lag on the full
   data is mostly the 26 000 SVG tiles, not the animations.
+
+### Stale timers
+
+Clustergrammer schedules delayed work (`setTimeout(fn, ms, cgm)`, e.g. a resize
+0.5–2.5 s after render). If the heatmap is replaced before that (e.g. quick
+Light -> Full switch), the old root is gone and the callback throws
+`Cannot read properties of null (reading 'getComputedStyle')`. `cg.html`
+wraps `setTimeout` inside the iframe and skips callbacks whose `cgm`/`params`
+root no longer exists.
 
 ### Clustergrammer limitations
 
