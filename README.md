@@ -66,7 +66,7 @@ Compound groups and Endpoint groups apply to Full only.
 | File | What | In git? |
 |---|---|---|
 | `data/pf_data.rds` | full DNT-DIVER data (all stages, 308 × 188; includes internal Phase 1/2 results) | **no** – copy it: `cp ../dnt-diver/data/pf_data.rds data/` |
-| `data/pf_data_light.rds` | light subset: Pilot stage, 40 × 40 (built by `data-raw/make_light_data.R`) | yes |
+| `data/pf_data_light.rds` | light subset: Pilot stage, 40 × 40, plus the fits of their cytotoxicity reference endpoints for the curve popover (built by `data-raw/make_light_data.R`) | yes |
 | `data/rc_two_cats.txt` | Clustergrammer example | yes |
 
 If `data/pf_data.rds` is missing, the app still starts with Light data only;
@@ -220,13 +220,20 @@ Colours in the DNT tabs: **grey = not tested**, **white = tested but not signifi
 
 **DNT data**
 - [ ] Looks like the current DNT-DIVER heatmap (group gaps, legends); large → scroll
-- [ ] Click a cell → grey box above shows compound, endpoint, status, BMC
+- [ ] **Click a cell → popover at the cursor** (issue #5): compound, endpoint,
+      status, BMC **and the dose-response curve** of the cell together with
+      **all its cytotoxicity reference endpoints** (different colours; solid =
+      CurveP, dashed = Hill, dotted = BMR, tick = BMC; sidebar model drawn
+      thicker). × closes it; it stays inside the window
+- [ ] Not tested cell → "Not tested - no curve"; endpoint without reference →
+      only its own curve ("no cytotoxicity reference")
+- [ ] Untick *Dose-response curve …* → text only
 - [ ] Drag over an area → zoomed sub-heatmap + table on the right
 - [ ] Display options (issues #1, #2):
   - *Tile size* 3 / 4 / 5 / 6 mm (5 mm = DNT-DIVER)
   - *Show cell info on*: **Click**, **Hover** (rest the mouse on a cell) or
     **Double-click**
-  - *Cell info as*: **Box above heatmap** or **Popover at cursor**
+  - *Cell info as*: **Popover at cursor** (default) or **Box above heatmap**
   - *Sub-heatmap (brush) panel*: **Right**, **Below** or **Off**
 
 **Example data**
@@ -332,6 +339,7 @@ R/
   cg_network.R, cg_widget.R, cg_module.R   Clustergrammer in R/Shiny (generic)
   hm_heatmaply.R          heatmaply for DNT data
   hm_ich.R                InteractiveComplexHeatmap for DNT data
+  dnt_curve.R             dose-response curves for the ComplexHeatmap popover
   dnt_heatmap_functions.R copy of DNT-DIVER's heatmap code (used by C)
 cgshiny/                  Clustergrammer web files (JS/CSS, iframe page)
 apps/                     single-library apps used during development (optional)

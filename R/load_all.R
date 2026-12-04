@@ -27,6 +27,7 @@ if (has_ich) {
   })
   source("R/dnt_heatmap_functions.R")
   source("R/hm_ich.R")
+  source("R/dnt_curve.R")
   # InteractiveComplexHeatmap only serves fontawesome/css; its CSS then asks
   # for /webfonts/* (404 -> missing toolbar icons). Serve the font files.
   fa_fonts <- system.file("fontawesome", "webfonts", package = "fontawesome")

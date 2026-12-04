@@ -53,20 +53,37 @@ dnt_ich_heatmap <- function(pf_data, compound, endpoint, batch,
   ht <- ComplexHeatmap::draw(res$ht, padding = res$padding)
   grDevices::dev.off()
 
-  list(ht = ht, size = size, mat = res$ht@matrix, metric = metric)
+  list(ht = ht, size = size, mat = res$ht@matrix, metric = metric, model = model,
+       # heatmap order -> ids, for the dose-response popover (issue #5)
+       compound_info = res$compound_info, endpoint_info = res$endpoint_info,
+       batches = batch)
 }
 
 #' Text shown when a cell is clicked (used as click_action)
+#'
+#' @param r      result of dnt_ich_heatmap(); with `pf_data` and curve = TRUE
+#'               the dose-response curves of the cell + its cytotoxicity
+#'               reference endpoint(s) are added below the text (issue #5)
 dnt_ich_cell_info <- function(mat, metric, row_index, column_index,
-                              not_tested_value = -999) {
+                              not_tested_value = -999,
+                              r = NULL, pf_data = NULL, curve = FALSE) {
   v <- mat[row_index, column_index]
   status <- if (is.na(v)) "not significant" else if (v == not_tested_value)
     "not tested" else "active"
   lab <- if (metric == "bmd") "BMC" else "Selectivity Ratio"
   val <- if (status == "active") signif(10^v, 4) else "NA"
-  htmltools::HTML(sprintf(
+  txt <- htmltools::HTML(sprintf(
     "<b>Compound:</b> %s<br><b>Endpoint:</b> %s<br><b>Status:</b> %s<br><b>%s:</b> %s",
     htmltools::htmlEscape(rownames(mat)[row_index]),
     htmltools::htmlEscape(colnames(mat)[column_index]),
     status, lab, val))
+  if (!curve || is.null(r) || is.null(pf_data) || is.null(r$compound_info)) return(txt)
+
+  ci <- r$compound_info[row_index, ]
+  ei <- r$endpoint_info[column_index, ]
+  plot <- tryCatch(
+    dnt_curve_html(pf_data, ci$id, ci$batch, ei$id, r$batches, model = r$model),
+    error = function(e) htmltools::div(class = "text-danger small",
+                                       paste("Curve error:", conditionMessage(e))))
+  htmltools::tagList(txt, plot)
 }

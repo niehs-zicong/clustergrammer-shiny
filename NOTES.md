@@ -59,6 +59,7 @@ R/cg_widget.R         Clustergrammer: cgOutput()/renderCg()/clustergrammer() (ge
 R/cg_module.R         Clustergrammer: cgHeatmapUI()/cgHeatmapServer() (generic)
 R/hm_heatmaply.R      heatmaply: dnt_heatmaply(d, color_palettes)
 R/hm_ich.R            InteractiveComplexHeatmap: dnt_ich_heatmap(), click info
+R/dnt_curve.R         dose-response curves for the click popover (issue #5)
 R/dnt_heatmap_functions.R  verbatim copy of dnt-diver heatmap_functions.R
 cgshiny/              Clustergrammer web assets (iframe page + JS)
 integration/          dnt-diver patch (Clustergrammer) + clustergrammer.js patch
@@ -222,6 +223,30 @@ changing these does not re-cluster.
   render time is the same. Zoom/pan frame times (median 17 ms, p95 ~35 ms) are
   the same with and without animations and fixed tiles - lag on the full
   data is mostly the 26 000 SVG tiles, not the animations.
+
+### Dose-response popover (issue #5)
+
+Clicking a cell (default: click + popover) shows the cell text and a plot of
+the fitted dose-response curves of the cell's endpoint and of **all** its
+cytotoxicity reference endpoints (`pf_data$endpoint$ref_map`, the Selectivity
+Ratio map; 150 endpoints in the full data have a reference, 60 have more than one).
+
+* `R/dnt_curve.R`: `dnt_curve_data()` (lowest-BMC fit per compound/endpoint/stage
+  as DNT-DIVER), `dnt_curve_plot()` (ggplot2: CurveP solid + points, Hill
+  dashed `vmax / (1 + (k/x)^n)`, BMR dotted, BMC tick; sidebar model thicker),
+  `dnt_curve_img()` (inline 2x PNG via ragg, ~0.2 s).
+* **Fitted curves only** - raw measured points are in the DNT-DIVER SQLite
+  database (`response` table), not in `pf_data`, and are not shown.
+* Cell -> ids: labels are not unique, so the copied `processHeatmapData()`
+  returns the ordered `compound_info` / `endpoint_info` (one local change,
+  marked in the file header). The stage comes from the row ("(Phase 1)") or,
+  for single-stage compounds, from the selected stages.
+* Light data: `make_light_data.R` also keeps the fits of the reference
+  endpoints of the 40 light endpoints (`endpoint$ref_df`, 20 extra endpoints);
+  they are not heatmap columns (153 KB).
+* Popover: close button (×), shifted left/up to stay in the window, hidden
+  when the click is outside the heatmap body; `width3 = 500`. The *Dose-response
+  curve* checkbox is read at click time (no heatmap rebuild).
 
 ### Stale timers
 

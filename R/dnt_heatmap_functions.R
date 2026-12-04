@@ -6,6 +6,8 @@
 # InteractiveComplexHeatmap demo shows exactly what DNT-DIVER draws today.
 # Requires: dplyr, tidyr, stringr, ComplexHeatmap, circlize, grid
 # Do not edit here - edit in dnt-diver.
+# One LOCAL CHANGE (issue #5): processHeatmapData() also returns the ordered
+# compound_info / endpoint_info (end of the function). Nothing else differs.
 # ==============================================================================
 suppressPackageStartupMessages({
   library(dplyr); library(tidyr); library(stringr); library(grid)
@@ -514,8 +516,13 @@ processHeatmapData <- function(
   return(list(
     ht = ht,
     # padding = ComplexHeatmap:::GLOBAL_PADDING
-    padding = grid::unit(c(10, 8, 8, 8), "mm")
+    padding = grid::unit(c(10, 8, 8, 8), "mm"),
     # padding = grid::unit(c(paddingBottom, 10, 10, paddingRight), "mm")
+    # LOCAL CHANGE (clustergrammer-shiny, issue #5): rows/cols of the final
+    # matrix, in heatmap order, so a clicked cell maps to compound/batch and
+    # endpoint ids (labels are not unique).
+    compound_info = compound_info |> select(id, batch, name, label),
+    endpoint_info = endpoint_info |> select(id, name)
   ))
 
 }

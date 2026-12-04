@@ -88,12 +88,43 @@ ich_display_controls <- function(id) {
                  inline = TRUE),
     radioButtons(paste0(id, "_float"), "Cell info as",
                  c("Box above heatmap" = "panel", "Popover at cursor" = "float"),
-                 inline = TRUE),
+                 selected = "float", inline = TRUE),
+    checkboxInput(paste0(id, "_curve"),
+                  "Dose-response curve (+ cytotoxicity reference) in cell info",
+                  TRUE),
     radioButtons(paste0(id, "_layout"), "Sub-heatmap (brush) panel",
                  c("Right" = "right", "Below" = "below", "Off" = "off"),
                  inline = TRUE)
   )
 }
+
+# Popover helpers (issue #5): close button + keep the popover inside the window.
+# The package moves the popover to <body> and places it at the cursor; after
+# its content is rendered, shift it left/up if it would leave the viewport.
+ich_popover_js <- tags$script(HTML("
+$(document).on('shiny:value', function(e) {
+  if (!/_dnt_info$/.test(e.name)) return;
+  setTimeout(function() {
+    var w = $('#' + e.name).closest('[id$=_output_wrapper]');
+    if (!w.length || w.css('position') !== 'absolute') return;
+    // click outside the heatmap body -> nothing to show, hide the popover
+    if (!$.trim($('#' + e.name).text())) {
+      w.css({left: '-10000px', right: 'auto'}); return;
+    }
+    var left = parseFloat(w.css('left')), top = parseFloat(w.css('top'));
+    if (isNaN(left) || isNaN(top)) return;
+    var vw = $(window).width(), vh = $(window).height();
+    var sx = $(window).scrollLeft(), sy = $(window).scrollTop();
+    var ow = w.outerWidth(), oh = w.outerHeight();
+    if (left + ow > sx + vw - 8) left = Math.max(sx + 8, left - ow - 16);
+    if (top + oh > sy + vh - 8) top = Math.max(sy + 8, sy + vh - oh - 8);
+    w.css({left: left + 'px', top: top + 'px', 'z-index': 1080});
+  }, 0);
+});
+$(document).on('click', '.dnt-pop-close', function() {
+  $(this).closest('[id$=_output_wrapper]').css({left: '-10000px', right: 'auto'});
+});
+"))
 
 # ------------------------------------------------------------------------------
 # UI
@@ -170,9 +201,10 @@ tab_C <- nav_panel(
       "DNT data", value = "dnt",
       data_switch("C"), data_note,
       p(class = "small text-muted mb-1",
-        "Same heatmap as DNT-DIVER today. Click a cell for details; drag (brush)",
+        "Same heatmap as DNT-DIVER today. Click a cell for details and its",
+        "dose-response curve with the cytotoxicity reference(s); drag (brush)",
         "an area for a zoomed sub-heatmap + table. Large selections: scroll."),
-      ich_display_controls("C"),
+      ich_display_controls("C"), ich_popover_js,
       htmlOutput("C_dnt_cell"),
       div(style = "overflow: auto;", uiOutput("C_dnt_ui"))
     ),
@@ -229,7 +261,7 @@ tab_about <- nav_panel(
                 tags$td("brush -> sub-heatmap + table")),
         tags$tr(tags$td("Search"), tags$td("yes"), tags$td("no"), tags$td("yes")),
         tags$tr(tags$td("Cell info"), tags$td("hover tooltip"), tags$td("hover tooltip"),
-                tags$td("click / hover / double-click; box or popover")),
+                tags$td("click / hover / double-click; box or popover, with dose-response curve + cytotoxicity reference(s)")),
         tags$tr(tags$td("Tile size"), tags$td("fit or fixed px (scroll)"),
                 tags$td("fit"), tags$td("fixed mm (scroll)")),
         tags$tr(tags$td("Animations"), tags$td("on / off switch"), tags$td("none"),
@@ -395,7 +427,7 @@ server <- function(input, output, session) {
 
       cell_html <- function(df) {
         if (is.null(df)) return(NULL)
-        div(class = "small", style = "max-width: 420px;",
+        div(class = "small", style = "max-width: 480px;",
             cell_fun(df$row_index, df$column_index))
       }
       pop_id <- paste0(hid, "_dnt_info")
@@ -407,6 +439,7 @@ server <- function(input, output, session) {
         width1 = if (is.null(size)) 500 else size[1],
         height1 = if (is.null(size)) 550 else size[2],
         width2 = 500, height2 = 450,
+        width3 = 500,   # info panel / popover: fits the 460 px curve plot
         layout = switch(layout, right = "1-(2|3)", below = "1|(2-3)", off = "1-3"),
         action = trigger,
         response = if (layout == "off") trigger else c(trigger, "brush"),
@@ -424,9 +457,15 @@ server <- function(input, output, session) {
           # popover (float) or the side output panel
           output[[pop_id]] <- renderUI({
             x <- cell_html(df)
+            # click outside the heatmap body (labels, annotations, gaps)
             if (is.null(x)) return(if (float) NULL else p(class = "small text-muted",
-              paste("No cell selected -", trigger, "a cell.")))
-            if (float) div(class = "card shadow-sm p-2 bg-white", x) else x
+              paste("No cell selected -", trigger, "a cell of the heatmap body.")))
+            if (!float) return(x)
+            div(class = "card shadow-sm p-2 bg-white", style = "position: relative;",
+                tags$button(type = "button", class = "btn-close dnt-pop-close",
+                            `aria-label` = "Close",
+                            style = "position: absolute; top: 6px; right: 6px;"),
+                x)
           })
           # the empty popover is 0 x 0 px, so Shiny would treat it as
           # hidden and never render it
@@ -445,7 +484,7 @@ server <- function(input, output, session) {
     }
     ich_opts <- function(id) {
       list(trigger = input[[paste0(id, "_trigger")]] %||% "click",
-           float   = input[[paste0(id, "_float")]] %||% "panel",
+           float   = input[[paste0(id, "_float")]] %||% "float",
            layout  = input[[paste0(id, "_layout")]] %||% "right",
            tile    = as.numeric(input[[paste0(id, "_tile")]] %||% "5"))
     }
@@ -472,8 +511,11 @@ server <- function(input, output, session) {
         output$C_dnt_ui <- renderUI(p(r$message))
         return()
       }
+      # the curve switch is read when a cell is shown (no heatmap rebuild)
       show_ich(r$ht, "C_dnt_ui", "C_dnt_cell",
-               function(i, j) dnt_ich_cell_info(r$mat, r$metric, i, j),
+               function(i, j) dnt_ich_cell_info(r$mat, r$metric, i, j, r = r,
+                                                pf_data = pf,
+                                                curve = isTRUE(input$C_curve)),
                size = r$size, opts = o)
     })
 

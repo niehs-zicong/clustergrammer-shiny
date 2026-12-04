@@ -90,13 +90,22 @@ light$endpoint <- list(
   ref_map = x$endpoint$ref_map |> filter(endpoint %in% e_sel)
 )
 
-light$curvep <- x$curvep |> filter(batch == pilot, compound %in% c_sel, endpoint %in% e_sel)
-light$hill   <- x$hill   |> filter(batch == pilot, compound %in% c_sel, endpoint %in% e_sel)
+# Cytotoxicity reference endpoints of the selected endpoints (for the
+# dose-response popover, issue #5). Their fits are kept, but they are NOT
+# heatmap columns: endpoint$df stays 40 rows, the extra endpoints go to
+# endpoint$ref_df.
+ref_ids <- setdiff(unique(unlist(light$endpoint$ref_map$cytotox_ctrl)), e_sel)
+light$endpoint$ref_df <- x$endpoint$df |> filter(id %in% ref_ids)
+e_fit <- c(e_sel, ref_ids)
+
+light$curvep <- x$curvep |> filter(batch == pilot, compound %in% c_sel, endpoint %in% e_fit)
+light$hill   <- x$hill   |> filter(batch == pilot, compound %in% c_sel, endpoint %in% e_fit)
 
 saveRDS(light, "data/pf_data_light.rds", compress = "xz")
 
 cat(sprintf(
-  "data/pf_data_light.rds: %d compounds (%d groups) x %d endpoints (%d datasets, %d reference), %d CurveP + %d Hill rows, %.0f KB\n",
+  "data/pf_data_light.rds: %d compounds (%d groups) x %d endpoints (%d datasets, %d reference), +%d extra reference endpoints for curves, %d CurveP + %d Hill rows, %.0f KB\n",
   nrow(cdf), n_distinct(cdf$group), nrow(edf),
   n_distinct(paste(edf$provider, edf$dataset)), sum(edf$is_ref),
+  nrow(light$endpoint$ref_df),
   nrow(light$curvep), nrow(light$hill), file.size("data/pf_data_light.rds") / 1024))

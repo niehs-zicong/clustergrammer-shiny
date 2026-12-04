@@ -166,7 +166,7 @@ if (requireNamespace("heatmaply", quietly = TRUE)) {
 # ---- 6. InteractiveComplexHeatmap ----------------------------------------------
 if (requireNamespace("InteractiveComplexHeatmap", quietly = TRUE)) {
   suppressPackageStartupMessages(library(ComplexHeatmap))
-  source("R/dnt_heatmap_functions.R"); source("R/hm_ich.R")
+  source("R/dnt_heatmap_functions.R"); source("R/hm_ich.R"); source("R/dnt_curve.R")
   r <- dnt_ich_heatmap(pf, cmp[1:50], ep, b)
   check("ICH: drawn HeatmapList + size", inherits(r$ht, "HeatmapList") &&
           length(r$size) == 2 && all(r$size > 100))
@@ -234,6 +234,54 @@ if (requireNamespace("InteractiveComplexHeatmap", quietly = TRUE)) {
           sz[[1]][2] < sz[[2]][2] && sz[[2]][2] < sz[[3]][2])
   check("ICH tile_mm 5 = DNT-DIVER default size",
         identical(sz[[2]], rl$size))
+}
+
+# ---- 10. dose-response popover (issue #5) ---------------------------------------
+if (requireNamespace("InteractiveComplexHeatmap", quietly = TRUE)) {
+  m <- rl$ht@ht_list[[1]]@matrix
+  check("ICH ids: one compound/endpoint row per heatmap row/col",
+        nrow(rl$compound_info) == nrow(m) && nrow(rl$endpoint_info) == ncol(m))
+  check("ICH ids: labels match heatmap rows",
+        all(stringr::str_trunc(rl$compound_info$label, 75, "center") == rownames(m)))
+  check("ICH ids: endpoint ids match heatmap cols",
+        all(stringr::str_trunc(pl$endpoint$df$short_name[match(rl$endpoint_info$id,
+                                                               pl$endpoint$df$id)],
+                               45, "center") == colnames(m)))
+
+  # light data: every endpoint with a reference has the reference fits
+  rm <- pl$endpoint$ref_map
+  refs <- unique(unlist(rm$cytotox_ctrl))
+  check("light: all reference endpoints have fits",
+        all(refs %in% c(pl$curvep$endpoint, pl$hill$endpoint)))
+  check("light: reference endpoints are not heatmap columns",
+        !any(setdiff(refs, pl$endpoint$df$id) %in% pl$endpoint$df$id) &&
+          nrow(pl$endpoint$df) == 40)
+
+  # active cell with a reference
+  act <- pl$curvep[!is.na(pl$curvep$bmd) & pl$curvep$endpoint %in% rm$endpoint &
+                     !pl$curvep$endpoint %in% refs, ][1, ]
+  cd <- dnt_curve_data(pl, act$compound, NA, act$endpoint, pl$batch$df$id)
+  check("curve: target + reference curves",
+        is.null(cd$message) && cd$n_ref >= 1 &&
+          length(unique(cd$curves$curve)) == 1 + cd$n_ref)
+  check("curve: CurveP and Hill lines", all(c("CurveP", "Hill") %in% cd$curves$model))
+  img <- as.character(dnt_curve_html(pl, act$compound, NA, act$endpoint, pl$batch$df$id))
+  check("curve: inline PNG", grepl("^<img src=\"data:image/png;base64,", img))
+
+  # not tested cell
+  nt <- dnt_curve_data(pl, act$compound, NA, -1L, pl$batch$df$id)
+  check("curve: not tested -> message", identical(nt$message, "Not tested - no curve"))
+
+  # full data: an endpoint with several references -> all shown
+  frm <- pf$endpoint$ref_map
+  if (has_full) {
+  multi <- frm$endpoint[lengths(frm$cytotox_ctrl) > 1]
+  fx <- pf$curvep[pf$curvep$endpoint %in% multi & !is.na(pf$curvep$bmd), ][1, ]
+  fcd <- dnt_curve_data(pf, fx$compound, NA, fx$endpoint, pf$batch$df$id)
+  check("curve: all references (multi-reference endpoint)",
+        fcd$n_ref == length(frm$cytotox_ctrl[[match(fx$endpoint, frm$endpoint)]]) &&
+          fcd$n_ref > 1)
+  }
 }
 
 cat("\n", if (n_fail == 0) "ALL TESTS PASSED" else paste(n_fail, "FAILED"), "\n")
